@@ -71,7 +71,7 @@ def match_brace(tex: str, open_idx: int) -> int:
     raise ValueError(f"unbalanced brace at {open_idx}")
 
 
-_HEADING_RE = re.compile(r"\\(resumeProjectHeading|resumeSubheading|resumeSubHeading|resumeSubSubheading|cventry)\s*\{")
+_HEADING_RE = re.compile(r"\\(resumeProjectHeading|resumeExperienceHeading|resumeSubheading|resumeSubHeading|resumeSubSubheading|cventry|entry|project)\s*\{")
 
 
 def _headings(tex: str) -> list[tuple[int, str, list[str]]]:

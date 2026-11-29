@@ -39,6 +39,13 @@
   \end{tabular*}\vspace{-6pt}
 }
 \renewcommand\labelitemii{$\vcenter{\hbox{\tiny$\bullet$}}$}
+\newcommand{\resumeExperienceHeading}[4]{
+  \item
+  \begin{tabular*}{\textwidth}{l@{\extracolsep{\fill}}r}
+    \textbf{#1} & \small#2 \\
+    \small\emph{#3} & \small\emph{#4} \\
+  \end{tabular*}\vspace{-6pt}
+}
 \newcommand{\resumeSubHeadingListStart}{\begin{itemize}[leftmargin=0in, label={}]}
 \newcommand{\resumeSubHeadingListEnd}{\end{itemize}}
 \newcommand{\resumeItemListStart}{\begin{itemize}[leftmargin=0.18in, itemsep=0pt, topsep=2pt]}
@@ -65,6 +72,21 @@
   \resumeSubHeadingListStart
     \resumeProjectHeading
       {\textbf{Amrita Vishwa Vidyapeetham, Chennai} $|$ \emph{B.Tech, Artificial Intelligence Engineering $|$ CGPA 8.428/10}}{Expected 2028}
+  \resumeSubHeadingListEnd
+
+%----------EXPERIENCE----------
+\section{Experience}
+  \resumeSubHeadingListStart
+    \resumeExperienceHeading
+      {AI \& Backend Engineer}{Mar 2026 -- Present}
+      {Verolyx (early-stage startup): CRM for loan Direct Selling Agents}{Chennai, Tamil Nadu, India}
+      \resumeItemListStart
+        \resumeItem{Built the production ingestion service on Azure App Service that turns customers' Indian bank statements into an underwriting report (net verifiable income, FOIR, maximum permissible EMI) inside the CRM, so agents can assess loan eligibility without manual spreadsheet work.}
+        \resumeItem{Designed dual-mode ingestion: born-digital PDFs are detected by text density and parsed locally with pdfplumber at zero API cost; only scanned statements go to Gemini vision OCR, which finds column pixel bounds before reading rows.}
+        \resumeItem{Categorized transactions without labelled data by combining MiniLM embeddings, character TF-IDF and amount/cadence features with HDBSCAN clustering and cohesion checks that split mixed clusters.}
+        \resumeItem{Made every decision auditable: per-row explanations (leave-one-out token attribution, runner-up margin, payment-rail checks) and a balance-chain audit that flags inconsistent or tampered statements.}
+      \resumeItemListEnd
+      \vspace{1pt}{\small\textbf{Skills learned:} production deployment on Azure, document AI and OCR pipelines, unsupervised clustering, explainable AI, underwriting metrics (FOIR, income verification), working with a startup team and real users.}
   \resumeSubHeadingListEnd
 
 %----------SKILLS----------
@@ -103,15 +125,6 @@
       \resumeItemListEnd
 
     \resumeProjectHeading
-      {\textbf{Verolyx: Bank Statement Underwriting (Production, Private Repo)} $|$ \emph{Python, Gemini, HDBSCAN, Azure}}{2026}
-      \resumeItemListStart
-        \resumeItem{Production ingestion service on Azure App Service that turns Indian bank statements into an underwriting report: net verifiable income, FOIR and maximum permissible EMI.}
-        \resumeItem{Dual-mode ingestion: detects born-digital PDFs by text density and parses them locally with pdfplumber at zero API cost; only scanned statements go to Gemini vision OCR, which finds column pixel bounds before reading rows.}
-        \resumeItem{Categorizes transactions without labelled data, combining MiniLM embeddings, character TF-IDF and amount/cadence features with HDBSCAN clustering and cohesion checks that split mixed clusters.}
-        \resumeItem{Explains every row (leave-one-out token attribution, runner-up margin, payment-rail checks) and audits the balance chain to flag inconsistent statements.}
-      \resumeItemListEnd
-
-    \resumeProjectHeading
       {\textbf{Aadhaar Insight AI (UIDAI Hackathon, National Finalist)} $|$ \emph{Python, Scikit-learn, Statsmodels, Streamlit}}{\href{https://github.com/gogul098/UIDAI}{\underline{GitHub}} $|$ 2025}
       \resumeItemListStart
         \resumeItem{Merged three UIDAI datasets (enrolment, biometric updates, demographic updates) into one 2.9M-record, PIN-code-level set (Mar--Dec 2025), cleaning inconsistent state names with RapidFuzz.}
@@ -131,7 +144,7 @@
 \section{Achievements}
  \begin{itemize}[leftmargin=0.18in, itemsep=0pt, topsep=2pt]
     \small{
-    \item \href{https://github.com/gogul098/UIDAI}{National Finalist, UIDAI Hackathon 2025} $|$ \href{https://github.com/gogul098/SIHimpo}{Top 500 teams nationwide, Smart India Hackathon 2025}
+    \item \href{https://github.com/gogul098/UIDAI}{National Finalist, UIDAI Hackathon 2025 (top 15 of 15,000+ registrations)} $|$ \href{https://github.com/gogul098/SIHimpo}{Top 500 teams nationwide, Smart India Hackathon 2025}
     \item Participant, Mumbai Hacks (built and pitched a working prototype under time limits) $|$ \href{https://github.com/gogul098/Reddit-bot}{Built ModPilot for the Reddit hackathon}
     }
  \end{itemize}
