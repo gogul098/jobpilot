@@ -59,6 +59,15 @@ export const api = {
   apply: (token, id, edits) => call(`/api/jobs/${id}/apply`, json({ edits }), token),
   job: (token, id) => call(`/api/jobs/${id}`, {}, token),
   similar: (token, id) => call(`/api/jobs/${id}/similar`, { method: "POST" }, token),
+  hrContacts: (token, id) => call(`/api/jobs/${id}/hr-contacts`, { method: "POST" }, token),
+  recommend(token, file, location, remote) {
+    const fd = new FormData();
+    fd.append("tex_file", file);
+    fd.append("location", location || "");
+    fd.append("remote", remote ? "true" : "false");
+    return call("/api/recommend", { method: "POST", body: fd }, token);
+  },
+  recommendFor: (token, id, data) => call(`/api/jobs/${id}/recommend`, json(data), token),
   gmailStatus: (token) => call("/api/gmail/status", {}, token),
   draftEmail: (token, id, data) => call(`/api/jobs/${id}/email/draft`, json(data), token),
   sendEmail: (token, id, data) => call(`/api/jobs/${id}/email/send`, json(data), token),

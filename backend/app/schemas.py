@@ -12,6 +12,12 @@ class Skill(BaseModel):
     aliases: list[str] = Field(default_factory=list)
 
 
+class Contact(BaseModel):
+    name: str | None = None
+    role: str | None = None          # "HR Manager", "Talent Acquisition" ...
+    email: str | None = None
+
+
 class JDProfile(BaseModel):
     title: str
     company: str | None = None
@@ -28,6 +34,8 @@ class JDProfile(BaseModel):
     keywords: list[str] = Field(default_factory=list)       # other ATS phrases worth mirroring
     deadline: str | None = None
     apply_email: str | None = None
+    contacts: list[Contact] = Field(default_factory=list)   # recruiters / HR named in the posting
+    company_website: str | None = None                       # domain or URL if the posting gives one
     red_flags: list[str] = Field(default_factory=list)
     interview_focus: list[str] = Field(default_factory=list)
 
@@ -49,3 +57,19 @@ class EmailDraft(BaseModel):
     subject: str
     body: str
     projects_used: list[str] = Field(default_factory=list)
+
+
+class TargetRole(BaseModel):
+    title: str                                   # a searchable job title, e.g. "Machine Learning Engineer"
+    seniority: str | None = None                 # intern | entry | junior | mid | senior
+    why: str = ""                                # one line, from the resume
+
+
+class ResumeProfile(BaseModel):
+    """What jobs this resume is a good fit for (resume only, no job description)."""
+    name: str | None = None
+    experience_level: Literal["student", "intern", "entry", "junior", "mid", "senior"] = "entry"
+    target_roles: list[TargetRole] = Field(default_factory=list)
+    skills: list[str] = Field(default_factory=list)          # tools/skills the resume really shows
+    domains: list[str] = Field(default_factory=list)         # e.g. "computer vision", "fintech"
+    locations: list[str] = Field(default_factory=list)       # places named in the resume header/education

@@ -140,7 +140,12 @@ Jake's Resume (`\resumeItem`), plain `itemize`/`enumerate` resumes, Awesome-CV (
 
 After an analysis, the **Apply** section has two parts.
 
-**Email the company.**
+**Email HR.**
+- **Find HR contacts** lists who to write to, best first:
+  1. people and addresses named in the posting;
+  2. HR, talent-acquisition and hiring-inbox emails at the company's domain from Hunter.io, each with a confidence score (needs `HUNTER_API_KEY`);
+  3. without Hunter, the common inboxes `careers@`, `hr@` and `jobs@` at the company's domain, labelled as unverified guesses.
+- Click a contact to fill **To** and the greeting name. **Recruiters on LinkedIn** opens a LinkedIn people search for that company, for you to browse yourself.
 - The model writes a 120–200 word email for this job.
 - It features your two most relevant projects with their GitHub links, all taken from your resume's project headings.
 - You edit the text, choose the tailored or the original PDF, and click **Send**. The email goes from your own Gmail with the resume attached.
@@ -149,11 +154,18 @@ After an analysis, the **Apply** section has two parts.
 - Without a Gmail connection, **Open in Gmail** opens a pre-filled draft, and you attach the PDF yourself.
 
 **Similar jobs.**
-- JobPilot searches the configured job APIs and ranks each result by how much of its skill list your resume shows.
-- Each result links to the job, and to LinkedIn when the posting is there.
+- JobPilot searches the configured job sources (JSearch, Adzuna, LinkedIn) and ranks each result by how much of its skill list your resume shows.
+- Each result links to the job, and to LinkedIn when the posting is there. **On LinkedIn** filters the list to LinkedIn postings.
 - **Tailor resume for this** loads that job into step 1.
 - **I applied** adds it to **Your applications**, a tracker saved in your browser.
 - JobPilot never logs in to LinkedIn or submits applications: LinkedIn bans accounts that use bots. You click submit.
+
+**Best jobs for your resume.** No job description needed.
+- Drop in your `.tex` and click **Find my best jobs**. The model reads your resume and picks 3–5 roles you fit, at your level. For example, a student gets intern and entry-level titles, never Senior.
+- Each role is searched in the place you type (default: from your resume, then `JOBS_DEFAULT_LOCATION`), optionally remote only.
+- Results are merged, de-duplicated and ranked by how much of each job your resume shows. For a student or junior resume, senior titles and asks of 3+ years are marked and moved down.
+- Each role also has a **See on LinkedIn** search with the right experience-level filter.
+- If you've already scored a job, your analysed resume is reused. Otherwise the resume is uploaded only for this search and deleted as soon as the results are in.
 
 ### Job search setup (optional)
 - **JSearch (recommended):** it aggregates Google for Jobs, which includes LinkedIn, Naukri, Indeed and company sites.
@@ -161,7 +173,18 @@ After an analysis, the **Apply** section has two parts.
   2. Copy your RapidAPI key into `JSEARCH_API_KEY` in Render.
   - The free tier has a small monthly quota, so searches are cached for 6 hours.
 - **Adzuna:** free and official. Create an app at developer.adzuna.com and set `ADZUNA_APP_ID` and `ADZUNA_APP_KEY`.
-- With neither set, only the **Search on LinkedIn** button works. It opens a LinkedIn search for similar roles posted in the past week.
+- **LinkedIn jobs:** set `LINKEDIN_JOBS=1` to also search LinkedIn's public job pages, the ones anyone can see without logging in.
+  - JobPilot reads the search results, then opens up to `LINKEDIN_DETAILS` (default 10) job pages for their descriptions, three at a time.
+  - No LinkedIn account or cookie is used, so your account is never at risk.
+  - LinkedIn's terms don't allow automated access, and LinkedIn can throttle the server's IP. That's why it's off by default.
+  - If LinkedIn throttles the server, the other sources still work and the UI says so.
+  - Results are cached for 6 hours.
+- With none set, only the **Search on LinkedIn** buttons work. They open a LinkedIn search for similar roles posted in the past week.
+
+### HR contacts setup (optional)
+- Create a free account at hunter.io, copy the API key from **API → API keys**, and set `HUNTER_API_KEY` in Render.
+- The free plan has a small monthly quota. Each company costs one or two searches: first the HR department, then, if that's empty, recruiter titles. Results are cached for 7 days per company.
+- JobPilot reads the company domain from the posting's website, apply email or contacts. When there's none, it asks Hunter by company name.
 
 ### Email setup (one time, about 10 minutes)
 JobPilot uses the Gmail API with only the `gmail.send` permission: it can send as you, but it can't read your mail.
@@ -178,4 +201,4 @@ JobPilot uses the Gmail API with only the `gmail.send` permission: it can send a
 
 Google expires refresh tokens for apps in Testing mode after 7 days. When sending says the sign-in expired, run step 5 again. Publishing the app removes that limit, but needs Google's verification for public users.
 
-For offline demos: `JOBS_MOCK=1` and `GMAIL_MOCK=1` fake the job search and sending.
+For offline demos: `JOBS_MOCK=1` and `GMAIL_MOCK=1` fake the job search, HR contacts and sending.

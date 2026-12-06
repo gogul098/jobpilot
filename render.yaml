@@ -41,6 +41,10 @@ services:
         sync: false
       - key: ADZUNA_APP_KEY
         sync: false
+      - key: LINKEDIN_JOBS         # 1 = search LinkedIn's public job pages (README "LinkedIn jobs")
+        value: "0"
+      - key: HUNTER_API_KEY        # HR / recruiter emails (free, hunter.io)
+        sync: false
       - key: GOOGLE_CLIENT_ID      # Gmail sending (see README "Email setup")
         sync: false
       - key: GOOGLE_CLIENT_SECRET

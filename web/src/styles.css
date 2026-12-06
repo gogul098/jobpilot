@@ -306,3 +306,39 @@ footer { padding-bottom: 40px; font-size: 14px; color: var(--muted); max-width: 
 @media (max-width: 520px) { .fields { grid-template-columns: 1fr; } }
 
 .note.repair { background: var(--highlight); border: var(--bw) solid var(--ink); padding: 10px 14px; color: var(--ink); margin: 0 0 24px; font-weight: 600; }
+
+/* ---------- HR contacts ---------- */
+.hr-find { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.contacts ul { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.contact {
+  width: 100%; text-align: left; display: grid; gap: 1px; cursor: pointer; color: var(--ink);
+  font: 400 14px/1.35 var(--font); background: var(--paper); border: 2px solid var(--ink); padding: 8px 10px;
+}
+.contact b { font-size: 16px; font-weight: 800; overflow-wrap: anywhere; }
+.contact span { overflow-wrap: anywhere; }
+.contact small { color: var(--muted); }
+.contact:hover:not(:disabled) { box-shadow: var(--shadow-sm); }
+.contact.on { background: var(--offer); box-shadow: var(--shadow-sm); }
+.contact.src-guess { border-style: dashed; }
+.contact:disabled { cursor: default; opacity: .7; }
+.contacts code { font-size: 13px; background: var(--highlight); padding: 0 3px; }
+
+/* ---------- best jobs for your resume ---------- */
+.best { margin: 0 0 32px; }
+.best h3 { font-size: 18px; font-weight: 800; margin: 20px 0 10px; }
+.best-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.best-form label { display: grid; gap: 4px; font-weight: 700; font-size: 15px; flex: 1 1 260px; }
+.best-form label.check-inline { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; padding-bottom: 10px; }
+.best-form input[type=text] { font-weight: 400; }
+.mini-steps { list-style: none; margin: 12px 0 0; padding: 0; font-size: 15px; }
+.mini-steps li::before { content: "✓ "; font-weight: 800; }
+.mini-steps li.now::before { content: "… "; }
+.profile { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.roles { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; counter-reset: role; }
+.roles li { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 2px solid var(--ink); padding: 8px 10px; background: var(--paper); counter-increment: role; }
+.roles li > div { display: grid; gap: 2px; min-width: 0; }
+.roles li b::before { content: counter(role) ". "; }
+.roles li span { font-size: 14px; color: var(--muted); }
+.roles .btn { flex: none; }
+.gap.flag { color: var(--reject); font-weight: 700; }
+@media (max-width: 640px) { .roles li { flex-direction: column; align-items: flex-start; } }

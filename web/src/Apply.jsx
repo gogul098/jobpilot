@@ -28,8 +28,8 @@ export function ApplyDesk({ token, jobId, analysis, tracker, busy, hasRevised, o
     <section className="apply-desk">
       <div className="section-head">
         <h2>Apply</h2>
-        <p>Email this company with your resume attached, and find similar openings. You open LinkedIn and submit
-          yourself: bots that apply for you get LinkedIn accounts banned.</p>
+        <p>Find the HR contact and email them your resume, and find similar openings, LinkedIn included. You open
+          LinkedIn and submit yourself: bots that apply for you get LinkedIn accounts banned.</p>
       </div>
       <div className="grid-2">
         <EmailComposer token={token} jobId={jobId} jd={analysis.jd} tracker={tracker} busy={busy} hasRevised={hasRevised} />
@@ -48,6 +48,8 @@ function EmailComposer({ token, jobId, jd, tracker, busy, hasRevised }) {
   const [attach, setAttach] = useState(hasRevised ? "revised.pdf" : "original.pdf");
   const [state, setState] = useState("idle"); // idle | drafting | ready | sending | sent
   const [msg, setMsg] = useState("");
+  const [hr, setHr] = useState(null);
+  const [hrState, setHrState] = useState("idle"); // idle | loading | done
 
   useEffect(() => { api.gmailStatus(token).then(setGm).catch(() => setGm({ connected: false })); }, [token]);
   useEffect(() => { setAttach(hasRevised ? "revised.pdf" : "original.pdf"); }, [hasRevised]);
@@ -62,6 +64,17 @@ function EmailComposer({ token, jobId, jd, tracker, busy, hasRevised }) {
       if (!to && data.email.to) setTo(data.email.to);
       setState("ready");
     } catch (e) { setMsg(e.message); setState(draft ? "ready" : "idle"); }
+  }
+
+  async function findHr() {
+    setMsg(""); setHrState("loading");
+    try { setHr(await api.hrContacts(token, jobId)); setHrState("done"); } catch (e) { setMsg(e.message); setHrState("idle"); }
+  }
+
+  function pick(c) {
+    if (!c.email) return;
+    setTo(c.email);
+    setName(c.name ? c.name.split(" ")[0] : "");
   }
 
   async function send() {
@@ -79,7 +92,14 @@ function EmailComposer({ token, jobId, jd, tracker, busy, hasRevised }) {
 
   return (
     <article className="card composer">
-      <span className="card-title">Email {jd.company || "the company"}</span>
+      <span className="card-title">Email HR at {jd.company || "the company"}</span>
+      <div className="hr-find">
+        <button className="btn small ghost" onClick={findHr} disabled={hrState === "loading"}>
+          {hrState === "loading" ? "Looking..." : hr ? "Look again" : "Find HR contacts"}
+        </button>
+        {hr && <a className="btn small ghost" href={hr.linkedin_people} target="_blank" rel="noreferrer">Recruiters on LinkedIn</a>}
+      </div>
+      {hr && <HrContacts hr={hr} to={to} onPick={pick} />}
       <div className="fields">
         <label>To<input type="text" inputMode="email" value={to} onChange={(e) => setTo(e.target.value)}
                         placeholder="recruiter@company.com" /></label>
@@ -128,6 +148,33 @@ function EmailComposer({ token, jobId, jd, tracker, busy, hasRevised }) {
   );
 }
 
+function HrContacts({ hr, to, onPick }) {
+  const label = { posting: "In the posting", hunter: "Hunter.io", guess: "Guess", mock: "Demo" };
+  return (
+    <div className="contacts">
+      {hr.contacts.length === 0 && <p className="note">No HR contact found{hr.domain ? ` for ${hr.domain}` : ""}. Try the LinkedIn recruiter search, or the company's careers page.</p>}
+      <ul>
+        {hr.contacts.map((c, i) => (
+          <li key={c.email || c.name || i}>
+            <button className={`contact ${c.email && to === c.email ? "on" : ""} src-${c.source}`} disabled={!c.email}
+                    onClick={() => onPick(c)} title={c.email ? `Send to ${c.email}` : "No email for this person"}>
+              <b>{c.name || c.email || "Unknown"}</b>
+              {c.name && c.email && <span>{c.email}</span>}
+              {c.role && <span>{c.role}</span>}
+              <small>{label[c.source] || c.source}{c.confidence ? `, ${c.confidence}% confidence` : ""}</small>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {hr.contacts.some((c) => c.source === "guess") && (
+        <p className="note">Guesses can bounce, and bounces hurt your Gmail reputation. To find real HR emails at {hr.domain},
+          add a free <code>HUNTER_API_KEY</code> (README: "HR contacts").</p>
+      )}
+      {hr.errors?.length > 0 && <p className="note">{hr.errors.join("; ")}</p>}
+    </div>
+  );
+}
+
 function SimilarJobs({ token, jobId, tracker, onTailor }) {
   const [res, setRes] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -148,37 +195,63 @@ function SimilarJobs({ token, jobId, tracker, onTailor }) {
         {res && <a className="btn ghost" href={res.linkedin_search} target="_blank" rel="noreferrer">Search on LinkedIn</a>}
       </div>
       {msg && <p className="error" role="alert">{msg}</p>}
-      {res && res.jobs.length === 0 && (
-        <p className="note">{res.providers.length ? "No matches from the job APIs right now." : "No job API is connected yet, so only the LinkedIn search works. Add a JSearch or Adzuna key (README: \"Job search setup\")."}
+      {res && <JobResults res={res} tracker={tracker} onTailor={onTailor} />}
+    </article>
+  );
+}
+
+/** Job list with an All / LinkedIn filter. `res` = {jobs, providers, errors, linkedin_enabled}. */
+export function JobResults({ res, tracker, onTailor, showRole = false }) {
+  const [only, setOnly] = useState("all");
+  const onLinkedIn = res.jobs.filter((j) => j.linkedin_url);
+  const shown = only === "linkedin" ? onLinkedIn : res.jobs;
+  return (
+    <>
+      {res.jobs.length === 0 && (
+        <p className="note">{res.providers.length ? "No matches from the job sources right now." : "No job source is connected yet, so only the LinkedIn search links work. Set LINKEDIN_JOBS=1, or add a JSearch or Adzuna key (README: \"Job search setup\")."}
           {res.errors?.length > 0 && <> Errors: {res.errors.join("; ")}</>}</p>
       )}
+      {res.jobs.length > 0 && (
+        <div className="seg" role="radiogroup" aria-label="Show">
+          <button role="radio" aria-checked={only === "all"} className={only === "all" ? "on" : ""} onClick={() => setOnly("all")}>All ({res.jobs.length})</button>
+          <button role="radio" aria-checked={only === "linkedin"} className={only === "linkedin" ? "on" : ""} onClick={() => setOnly("linkedin")}>On LinkedIn ({onLinkedIn.length})</button>
+        </div>
+      )}
+      {res.jobs.length > 0 && res.errors?.length > 0 && <p className="note">Some sources failed: {res.errors.join("; ")}</p>}
+      {only === "linkedin" && onLinkedIn.length === 0 && res.jobs.length > 0 && (
+        <p className="note">None of these results are on LinkedIn.{!res.linkedin_enabled && " Set LINKEDIN_JOBS=1 on the server to search LinkedIn directly."}</p>
+      )}
       <ul className="jobs">
-        {res?.jobs.map((j) => {
-          const tracked = tracker.has(j.id);
-          return (
-            <li key={j.id} className="job-row">
-              <div className="job-top">
-                <div>
-                  <b>{j.title}</b>
-                  <span>{j.company}{j.location && `, ${j.location}`}</span>
-                  <small>{j.source}{j.posted && `, posted ${j.posted}`}</small>
-                </div>
-                <span className={`match ${j.match >= 70 ? "hi" : j.match >= 45 ? "mid" : "lo"}`} title="How much of this job's skill list your resume shows">{j.match}%</span>
-              </div>
-              {j.missing?.length > 0 && <p className="gap">You don't show: {j.missing.slice(0, 5).join(", ")}</p>}
-              <div className="job-actions">
-                {j.linkedin_url && <a className="btn small" href={j.linkedin_url} target="_blank" rel="noreferrer" onClick={() => tracker.upsert(j, "Saved")}>Apply on LinkedIn</a>}
-                <a className={`btn small ${j.linkedin_url ? "ghost" : ""}`} href={j.url} target="_blank" rel="noreferrer" onClick={() => tracker.upsert(j, "Saved")}>Open job</a>
-                <button className="btn small ghost" onClick={() => onTailor(`${j.title}\n${j.company}, ${j.location}\n\n${j.description}`)}>Tailor resume for this</button>
-                <button className="btn small ghost" onClick={() => tracker.upsert(j, "Applied")} disabled={tracked?.status === "Applied"}>
-                  {tracked?.status === "Applied" ? "Marked applied" : "I applied"}
-                </button>
-              </div>
-            </li>
-          );
-        })}
+        {shown.map((j) => <JobRow key={j.id} j={j} tracker={tracker} onTailor={onTailor} showRole={showRole} />)}
       </ul>
-    </article>
+    </>
+  );
+}
+
+function JobRow({ j, tracker, onTailor, showRole }) {
+  const tracked = tracker.has(j.id);
+  return (
+    <li className="job-row">
+      <div className="job-top">
+        <div>
+          <b>{j.title}</b>
+          <span>{j.company}{j.location && `, ${j.location}`}</span>
+          <small>{j.source}{j.posted && `, posted ${j.posted}`}{showRole && j.role && ` · for "${j.role}"`}</small>
+        </div>
+        <span className={`match ${j.match >= 70 ? "hi" : j.match >= 45 ? "mid" : "lo"}`} title="How much of this job's skill list your resume shows">{j.match}%</span>
+      </div>
+      {j.flags?.length > 0 && <p className="gap flag">{j.flags.join(" · ")}</p>}
+      {j.matched?.length > 0 && <p className="gap">You show: {j.matched.slice(0, 6).join(", ")}</p>}
+      {j.missing?.length > 0 && <p className="gap">You don't show: {j.missing.slice(0, 5).join(", ")}</p>}
+      <div className="job-actions">
+        {j.linkedin_url && <a className="btn small" href={j.linkedin_url} target="_blank" rel="noreferrer" onClick={() => tracker.upsert(j, "Saved")}>Apply on LinkedIn</a>}
+        {j.url !== j.linkedin_url && <a className={`btn small ${j.linkedin_url ? "ghost" : ""}`} href={j.url} target="_blank" rel="noreferrer" onClick={() => tracker.upsert(j, "Saved")}>Open job</a>}
+        <button className="btn small ghost" onClick={() => onTailor(`${j.title}\n${j.company}, ${j.location}\n\n${j.description}`)}>Tailor resume for this</button>
+        <button className="btn small ghost" onClick={() => tracker.upsert(j, "Applied")} disabled={tracked?.status === "Applied"}>
+          {tracked?.status === "Applied" ? "Marked applied" : "I applied"}
+        </button>
+      </div>
+    </li>
   );
 }
 

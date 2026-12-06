@@ -45,7 +45,28 @@ def mock_response(task: str, payload: dict) -> dict:
                 + f"{cand['name']}\n" + "\n".join(cand["links"]))
         return {"subject": f"Application: {job['title']} - {cand['name']}", "body": body,
                 "projects_used": [p["name"] for p in projects]}
+    if task == "resume_profile":
+        text = payload["resume_text"]
+        known = ["Python", "PyTorch", "TensorFlow", "Computer Vision", "NLP", "LLM", "SQL", "Docker", "FastAPI",
+                 "React", "Machine Learning", "Deep Learning", "Git", "OpenCV", "LangGraph", "RAG", "Java", "AWS"]
+        skills = [k for k in known if re.search(r"(?<!\w)" + re.escape(k) + r"(?!\w)", text, re.I)]
+        ml = any(s in skills for s in ("PyTorch", "TensorFlow", "Machine Learning", "Deep Learning"))
+        roles = ([{"title": "Machine Learning Engineer Intern", "seniority": "intern", "why": "Mock: ML projects."},
+                  {"title": "AI Engineer Intern", "seniority": "intern", "why": "Mock: LLM work."}] if ml else [])
+        roles.append({"title": "Software Engineer Intern", "seniority": "intern", "why": "Mock: general fit."})
+        first = text.strip().splitlines()[0][:60] if text.strip() else None
+        return {"name": first, "experience_level": "student", "target_roles": roles, "skills": skills,
+                "domains": [], "locations": []}
     raise KeyError(task)
+
+
+def mock_contacts(jd, domain: str | None) -> list[dict]:
+    """Fake HR contacts for offline demos (JOBS_MOCK=1)."""
+    d = domain or "example.com"
+    return [{"email": f"priya.raman@{d}", "name": "Priya Raman", "role": "Talent Acquisition Lead",
+             "source": "hunter", "confidence": 94, "linkedin": ""},
+            {"email": f"careers@{d}", "name": "", "role": "Hiring inbox", "source": "hunter",
+             "confidence": 82, "linkedin": ""}]
 
 
 def mock_jobs(jd) -> list[dict]:

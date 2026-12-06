@@ -3,6 +3,7 @@
 analyze: JD -> JSON, LaTeX -> blocks, compile + score, then suggest revisions.
 suggest: (re)generate revisions, optionally with skills the user confirmed they have.
 apply:   paste accepted text into the LaTeX, compile, re-score.
+recommend: resume only -> target roles -> job search -> jobs ranked by fit.
 """
 from __future__ import annotations
 
@@ -16,8 +17,8 @@ from .latex.apply import apply_revisions
 from .latex.compile import compile_pdf
 from .latex.extract import Block, extract_blocks
 from .llm.router import ModelRouter
-from .schemas import EmailDraft, JDProfile, RevisionSet
-from . import storage
+from .schemas import EmailDraft, JDProfile, ResumeProfile, RevisionSet
+from . import jobs_search, storage
 
 Progress = Callable[[str, str], Awaitable[None]]
 
@@ -250,3 +251,73 @@ async def draft_email(router: ModelRouter, user: str, job_id: str, recipient: st
     email["sent"] = old.get("sent", [])
     storage.write(user, job_id, "email.json", email)
     return {"stage": "email_drafted", "warnings": len(email["warnings"])}
+
+
+# ---------------- best jobs for this resume ----------------
+
+async def _resume_text(user: str, job_id: str, progress: Progress) -> str:
+    """Plain text of the resume: from the analysis if there is one, else compile the .tex."""
+    analysis = storage.read_json(user, job_id, "analysis.json")
+    if analysis and analysis.get("pdf_text"):
+        return analysis["pdf_text"]
+    pdf = storage.read(user, job_id, "original.pdf")
+    if pdf is None:
+        await progress("compile", "Compiling your resume")
+        tex = storage.read(user, job_id, "original.tex").decode("utf-8")
+        res = await asyncio.to_thread(compile_pdf, tex)
+        if not res.ok:
+            from .latex.repair import candidates
+            for fixed, _ in candidates(tex):
+                r2 = await asyncio.to_thread(compile_pdf, fixed)
+                if r2.ok:
+                    res = r2
+                    break
+        if not res.ok:
+            raise PipelineError("Your .tex file doesn't compile on the server:\n" + res.log)
+        pdf = res.pdf
+        storage.write(user, job_id, "original.pdf", pdf)
+    return ats.pdf_facts(pdf)["text"]
+
+
+async def recommend(router: ModelRouter, user: str, job_id: str, location: str, remote: bool,
+                    progress: Progress, redis=None) -> dict:
+    from .config import settings
+    text = await _resume_text(user, job_id, progress)
+
+    await progress("profile", "Working out which roles your resume fits")
+    profile, model = await router.complete_json("resume_profile", {"resume_text": text[:15000]}, ResumeProfile)
+    roles = [r for r in profile.target_roles if r.title.strip()][:4]
+    if not roles:
+        raise PipelineError("Couldn't tell which roles this resume fits. Add a summary or more project detail.")
+
+    where = location.strip() or (profile.locations[0] if profile.locations else "") or settings.jobs_default_location
+    level = profile.experience_level
+    vocab: dict[str, list[str]] = {s: [] for s in profile.skills}
+    for term in jobs_search.settings_vocab():
+        vocab.setdefault(term, [])
+
+    hits: list[jobs_search.JobHit] = []
+    providers: set[str] = set()
+    errors: list[str] = []
+    role_out = []
+    for r in roles:
+        await progress("search", f"Searching for {r.title} jobs in {where}")
+        intern = (r.seniority or level) in ("intern", "student") or "intern" in r.title.lower()
+        li = jobs_search.linkedin_params(r.title, where, internship=intern, level=r.seniority or level,
+                                         remote=remote)
+        found = await jobs_search.search(r.title + (" remote" if remote else ""), where, li, redis)
+        for h in found["hits"]:
+            h.role = h.role or r.title
+        hits += found["hits"]
+        providers.update(found["providers"])
+        errors += [e for e in found["errors"] if e not in errors]
+        role_out.append({**r.model_dump(), "linkedin_search": jobs_search.linkedin_url(li)})
+
+    await progress("rank", "Ranking jobs by how well your resume fits them")
+    ranked = jobs_search.score_hits(jobs_search.dedupe(hits), vocab, text,
+                                    jobs_search.title_words(*[r.title for r in roles]), level)
+    rec = {"profile": profile.model_dump(), "roles": role_out, "location": where, "remote": remote,
+           "jobs": [h.to_dict() for h in ranked[:30]], "providers": sorted(providers), "errors": errors,
+           "linkedin_enabled": settings.linkedin_jobs, "model": model}
+    storage.write(user, job_id, "recommend.json", rec)
+    return {"stage": "recommended", "jobs": len(rec["jobs"])}

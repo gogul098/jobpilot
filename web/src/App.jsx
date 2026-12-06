@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, BUILT_IN_TOKEN, getToken, setToken } from "./api.js";
 import { ApplyDesk, Tracker, useTracker } from "./Apply.jsx";
+import BestJobs from "./BestJobs.jsx";
 
 const STEPS = ["Paste the job", "Get scored", "Pick rewrites", "Download PDF"];
 const COMPONENT_NAMES = {
@@ -145,6 +146,10 @@ export default function App() {
         </div>
 
         {(busy || (steps.length > 0 && error)) && <Progress steps={steps} busy={busy} />}
+
+        <BestJobs token={token} file={file} jobId={jobId} analysis={analysis} tracker={tracker}
+                  needKey={() => setShowKey(true)}
+                  onTailor={(text) => { setJd(text); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
 
         {analysis && (
           <>
