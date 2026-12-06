@@ -21,20 +21,30 @@ def mock_response(task: str, payload: dict) -> dict:
         revs = []
         terms = payload.get("skills_not_shown", []) + payload.get("confirmed_skills", [])
         bullets = [b for b in payload["blocks"] if b["kind"] == "bullet"]
+        if bullets:  # lazy keyword tail, to show the style check blocking it
+            b = bullets[0]
+            revs.append({"id": b["id"], "new_text": b["text"].rstrip(".") + ", using " + ", ".join(terms[:3] or ["Python"]),
+                         "reason": "Mock: tacks keywords on.", "keywords_added": terms[:3]})
         for b in bullets:
-            new = re.sub(r"^(Made|Created|Did)\b", "Developed", b["text"])
+            new = re.sub(r"^(Made|Created|Did)\b", "Leveraged skills and developed", b["text"])
             if new != b["text"]:
                 revs.append({"id": b["id"], "new_text": new, "keywords_added": [],
-                             "reason": "Mock: stronger opening verb."})
+                             "reason": "Mock: stronger opening verb (the humanizer cleans 'Leveraged')."})
         for t, b in zip(terms, reversed(bullets)):
-            revs.append({"id": b["id"], "new_text": b["text"].rstrip(".") + f" using {t}",
-                         "reason": f"Mock: shows {t} in a bullet.", "keywords_added": [t]})
-        if bullets:  # an invented claim, to show the fact check blocking it
-            b = bullets[0]
-            revs.append({"id": b["id"], "new_text": b["text"] + ", deployed on Kubernetes",
-                         "reason": "Mock: adds a JD keyword.", "keywords_added": ["Kubernetes"]})
+            words = b["text"].split(" ", 2)
+            if len(words) == 3:   # work the term into the sentence, not onto the end
+                revs.append({"id": b["id"], "new_text": f"{words[0]} {words[1]} {t} {words[2]}",
+                             "reason": f"Mock: shows {t} where it was used.", "keywords_added": [t]})
+        summary = next((b for b in payload["blocks"] if b["kind"] == "summary"), None)
+        if summary:
+            revs.append({"id": summary["id"], "new_text": "Student who builds and ships applied ML projects end to end.",
+                         "reason": "Mock: summary as a pitch.", "keywords_added": []})
+        lines = payload.get("skill_lines") or []
         return {"revisions": revs, "missing_skills": payload.get("missing_skills", []),
+                "skill_placements": [{"skill": c, "category": lines[-1]} for c in payload.get("confirmed_skills", []) if lines],
                 "general_advice": ["Mock mode is on."]}
+    if task == "humanize":
+        return {"items": [{"id": it["id"], "text": it["draft"].replace(" in order to ", " to ")} for it in payload["items"]]}
     if task == "email_draft":
         job, cand, projects = payload["job"], payload["candidate"], payload["projects"][:2]
         greet = f"Hi {payload['recipient_name']}," if payload.get("recipient_name") else f"Hello {job.get('company') or 'hiring'} team,"

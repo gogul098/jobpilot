@@ -47,10 +47,25 @@ class Revision(BaseModel):
     keywords_added: list[str] = Field(default_factory=list)
 
 
+class SkillPlacement(BaseModel):
+    skill: str
+    category: str          # one of the resume's existing Skills line labels
+
+
 class RevisionSet(BaseModel):
     revisions: list[Revision]
+    skill_placements: list[SkillPlacement] = Field(default_factory=list)
     missing_skills: list[str] = Field(default_factory=list)   # in JD, absent from resume; never auto-added
     general_advice: list[str] = Field(default_factory=list)
+
+
+class HumanizedItem(BaseModel):
+    id: str
+    text: str
+
+
+class HumanizedSet(BaseModel):
+    items: list[HumanizedItem]
 
 
 class EmailDraft(BaseModel):

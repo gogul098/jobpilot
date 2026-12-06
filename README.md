@@ -38,7 +38,11 @@ browser ──REST──► FastAPI ──enqueue──► Redis (arq queue + ev
 Each task's instructions and exact output JSON live in a markdown file that is sent as the system prompt. Edit the prompt there, not in code.
 
 ### LaTeX engine (`app/latex/`)
-- `extract.py` finds `\item` bullets in list environments, `\resumeItem{}` / `\cvitem{}` style macros, and the Summary paragraph. It records exact source offsets and converts each block to plain text. Comments are ignored. The **Skills section is never editable**, so new skills can't be slipped in.
+- `extract.py` finds `\item` bullets in list environments, `\resumeItem{}` / `\cvitem{}` style macros, and the Summary paragraph. It records exact source offsets and converts each block to plain text. Comments are ignored. The model never rewrites the Skills section.
+- `skills.py` adds skills **you ticked** to the end of a Skills line, and nothing else:
+  - It reads Jake's `\textbf{Languages}{: ...}`, `\textbf{Tools:} ... \\`, Awesome-CV `\cvskill{}{}` and plain `\item a, b, c` lists.
+  - The model suggests a line; otherwise it picks by type: languages, ML, data, web, tools. You can change the line before applying.
+  - Skills already listed are skipped.
 - `apply.py` escapes `& % $ # _ { } ~ ^ \`, re-applies `\textbf{}` to terms that were bold, and splices the new text into the recorded span, last block first.
 - `compile.py`:
   - Runs pdflatex `-no-shell-escape` with paranoid file access (TeX Live is preinstalled in the image, so nothing downloads at runtime). Tectonic `--untrusted` is optional via `LATEX_ENGINE=tectonic`.
@@ -56,6 +60,23 @@ Each task's instructions and exact output JSON live in a markdown file that is s
 | Length | 10 | Page count, word count, repeated words |
 
 Real ATSs don't publish a score. They parse your PDF and recruiters search the fields. This score is a proxy for exactly those two things, and it is reproducible.
+
+### Rewrites that actually improve the line
+- `context/revise.md`:
+  - The summary is rewritten from scratch as a 2–3 sentence pitch for the role.
+  - Bullets get what was done, how and the result, with each job term inside the sentence where it explains the work.
+  - At most 2 new job terms per bullet.
+- `guard.check_style` throws out lazy rewrites: job keywords tacked onto the end of the original sentence ("..., using Docker"), a trailing list of keywords, or more than 2 new job terms in one bullet (4 in the summary).
+- `guard.check_context` blocks a tool being added to a project whose heading (its tech stack) doesn't list it.
+- Each job term goes into at most 2 bullets; a skill you confirmed goes into at most 1, plus your Skills section.
+
+### Humanizer (`app/humanize.py`, `context/humanize.md`)
+- **Phrase clean-up:** on by default, no model involved. It replaces stock phrases such as leveraged, utilized, spearheaded, seamlessly, "in order to", "played a key role" and em dashes with plain wording. It never touches numbers or tools.
+- **Your voice:** a second model pass rewrites the surviving lines to match the style of your original bullets, varying rhythm and opening verbs.
+- Every reworded line goes through the fact check again. A line that loses a fact or a job keyword falls back to the draft.
+- Lines that still contain stock phrases are flagged in the UI.
+- `HUMANIZE=0` turns off the model pass; the phrase clean-up still runs.
+- No tool can promise what a given AI detector will say: they disagree with each other and also flag human writing. The goal is wording that sounds like you.
 
 ### Fact-check guard (`app/guard.py`)
 A revision is rejected if it does any of these:

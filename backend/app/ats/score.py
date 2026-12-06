@@ -32,7 +32,9 @@ fine-tuned flagged forecast generated implemented improved increased integrated 
 maintained merged migrated modeled optimized orchestrated packaged parsed predicted processed
 prototyped published reached recovered redesigned reduced refactored researched resolved scaled
 shipped simplified solved streamlined tested trained transformed tuned vectorised vectorized wrote
-converts predicts ran recovered combined categorizes explains audits reached""".split())
+converts predicts ran recovered combined categorizes explains audits reached applied enabled
+added added cleaned containerized curated detected extracted labeled measured mentored ported
+profiled replaced wired presented""".split())
 FIRST_PERSON = re.compile(r"\b(I|me|my|mine|we|our)\b")
 
 

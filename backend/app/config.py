@@ -62,6 +62,9 @@ class Settings:
     email_daily_limit: int = int(os.getenv("EMAIL_DAILY_LIMIT", "15"))   # keeps you out of spam filters
     gmail_mock: bool = os.getenv("GMAIL_MOCK", "") == "1"
 
+    # Second model pass that rewrites suggestions in the candidate's own voice (plain wording).
+    humanize: bool = os.getenv("HUMANIZE", "1") != "0"
+
     llm_mock: bool = os.getenv("LLM_MOCK", "") == "1"  # offline demo / tests
 
 

@@ -342,3 +342,14 @@ footer { padding-bottom: 40px; font-size: 14px; color: var(--muted); max-width: 
 .roles .btn { flex: none; }
 .gap.flag { color: var(--reject); font-weight: 700; }
 @media (max-width: 640px) { .roles li { flex-direction: column; align-items: flex-start; } }
+
+/* ---------- humanizer + skills section ---------- */
+.humanizer { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; background: #e9fbef; border: var(--bw) solid var(--ink); padding: 10px 14px; margin: 0 0 16px; font-size: 15px; }
+.humanizer b { background: var(--offer); border: 2px solid var(--ink); padding: 0 8px; }
+.tells { margin: 4px 0 8px; font-size: 14px; color: var(--reject); font-weight: 600; }
+.skill-adds { margin-bottom: 16px; }
+.skill-add { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; border: 2px solid var(--ink); padding: 8px 12px; margin-top: 8px; background: var(--paper); }
+.skill-add.off { opacity: .6; }
+.skill-add .check { display: flex; align-items: center; gap: 8px; min-width: 160px; }
+.skill-add .cat { display: flex; align-items: center; gap: 8px; font-size: 14px; flex: 1; }
+.skill-add select { font: 600 15px var(--font); border: 2px solid var(--ink); padding: 4px 6px; background: var(--paper); color: var(--ink); }

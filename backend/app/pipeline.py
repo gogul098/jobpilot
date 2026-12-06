@@ -8,16 +8,20 @@ recommend: resume only -> target roles -> job search -> jobs ranked by fit.
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from typing import Awaitable, Callable
 
 from .ats import score as ats
-from .guard import check_revision
+from . import humanize
+from .config import settings
+from .guard import added_terms, check_context, check_revision, check_style
 from .latex.apply import apply_revisions
+from .latex.skills import already_listed, choose_line, find_skill_lines, skill_inserts
 from .latex.compile import compile_pdf
 from .latex.extract import Block, extract_blocks
 from .llm.router import ModelRouter
-from .schemas import EmailDraft, JDProfile, ResumeProfile, RevisionSet
+from .schemas import EmailDraft, HumanizedSet, JDProfile, ResumeProfile, Revision, RevisionSet
 from . import jobs_search, storage
 
 Progress = Callable[[str, str], Awaitable[None]]
@@ -93,6 +97,8 @@ async def _suggest(router: ModelRouter, user: str, job_id: str, analysis: dict,
     before = analysis["score_before"]
     confirmed = [c for c in confirmed if c in before["missing"]]
     still_missing = [m for m in before["missing"] if m not in confirmed]
+    tex = storage.read(user, job_id, "original.tex").decode("utf-8")
+    skill_lines = find_skill_lines(tex)
 
     await progress("revise", "Writing revisions for this job"
                    + (f" (using {len(confirmed)} confirmed skill(s))" if confirmed else ""))
@@ -101,36 +107,110 @@ async def _suggest(router: ModelRouter, user: str, job_id: str, analysis: dict,
                            "text": b.text} for b in blocks],
                "skills_not_shown": before["weak_placement"],
                "confirmed_skills": confirmed,
-               "missing_skills": still_missing}
+               "missing_skills": still_missing,
+               "skill_lines": [ln.label for ln in skill_lines if ln.label]}
     revs, rev_model = await router.complete_json("revise", payload, RevisionSet)
 
-    await progress("guard", "Fact-checking every revision and measuring its gain")
+    await progress("guard", "Fact-checking every revision and blocking keyword stuffing")
     by_id = {b.id: b for b in blocks}
     resume_text = "\n".join(b.text for b in blocks) + "\n" + analysis["pdf_text"]
-    base = ats.text_points(jd, resume_text, _bullets(blocks))
-    suggestions, rejected = [], []
+
+    def vet(bid: str, text: str):
+        """Humanizer clean-up, then the fact check and the style check. -> (text, reason, added, n_fixed)"""
+        b = by_id[bid]
+        txt, fixed = humanize.clean(text)
+        why = check_revision(Revision(id=bid, new_text=txt, reason=""), b.text, resume_text, jd, confirmed, b.kind)
+        added = added_terms(b.text, txt, jd)
+        why = why or check_style(txt, b.text, added, b.kind)
+        if b.kind == "bullet":
+            why = why or check_context(added, b.text, b.context, jd, confirmed)
+        return txt, why, added, fixed
+
+    drafts: dict[str, dict] = {}
+    rejected: list[dict] = []
+    hum = {"enabled": settings.humanize, "llm": False, "rewritten": 0, "phrases_fixed": 0}
     for r in revs.revisions:
         b = by_id.get(r.id)
-        if not b or r.new_text.strip() == b.text:
+        if not b or r.id in drafts or r.new_text.strip() == b.text:
             continue
-        new = r.new_text.strip()
-        why = check_revision(r, b.text, resume_text, jd, confirmed, b.kind)
+        txt, why, added, fixed = vet(r.id, r.new_text.strip())
         item = {"id": r.id, "section": b.section, "context": b.context, "kind": b.kind, "old": b.text,
-                "new": new, "reason": r.reason, "keywords_added": r.keywords_added}
+                "new": txt, "reason": r.reason, "keywords_added": added}
         if why:
-            rejected.append({**item, "rejected_because": why})
+            rejected.append({**item, "new": r.new_text.strip(), "rejected_because": why})
             continue
-        gain = ats.text_points(jd, resume_text + "\n" + new, _bullets(blocks, {b.id: new})) - base
-        suggestions.append({**item, "gain": round(gain, 1)})
-    suggestions.sort(key=lambda s: -s["gain"])
+        drafts[r.id] = item
+        hum["phrases_fixed"] += fixed
+
+    # Humanizer, second layer: reword the survivors in the candidate's own voice, then re-check.
+    if settings.humanize and drafts:
+        await progress("humanize", "Humanizer: rewording the changes in your own voice")
+        voice = [b.text for b in blocks if b.kind == "bullet"][:6]
+        items = [{"id": i, "kind": d["kind"], "draft": d["new"], "keep": d["keywords_added"]} for i, d in drafts.items()]
+        try:
+            hs, _ = await router.complete_json("humanize", {"voice": voice, "items": items}, HumanizedSet)
+            hum["llm"] = True
+            for h in hs.items:
+                d = drafts.get(h.id)
+                if not d or not h.text.strip() or h.text.strip() == d["new"]:
+                    continue
+                txt, why, added, fixed = vet(h.id, h.text.strip())
+                if why or not set(d["keywords_added"]) <= set(added):
+                    continue          # the humanized line lost a fact or a keyword: keep the draft
+                d["new"], d["keywords_added"] = txt, added
+                hum["rewritten"] += 1
+                hum["phrases_fixed"] += fixed
+        except Exception as e:  # busy models or bad output: the drafts are still good
+            logging.warning("humanize pass skipped: %s", e)
+            hum["skipped"] = "The humanizer model was busy, so only the phrase clean-up ran."
+
+    await progress("guard", "Measuring what each change gains")
+    base = ats.text_points(jd, resume_text, _bullets(blocks))
+    scored = []
+    for d in drafts.values():
+        gain = ats.text_points(jd, resume_text + "\n" + d["new"], _bullets(blocks, {d["id"]: d["new"]})) - base
+        scored.append({**d, "gain": round(gain, 1), "tells": humanize.tells(d["new"])})
+    scored.sort(key=lambda s: -s["gain"])
+
+    # The same keyword in every bullet reads as stuffing: each term goes into at most two bullets.
+    uses: dict[str, int] = {}
+    suggestions = []
+    for sg in scored:
+        cap = lambda t: 1 if t in confirmed else 2     # confirmed skills: one bullet, plus the Skills section
+        over = [t for t in sg["keywords_added"] if uses.get(t, 0) >= cap(t)] if sg["kind"] != "summary" else []
+        if over:
+            n = cap(over[0])
+            rejected.append({**sg, "rejected_because": f"{over[0]} is already worked into {n} other bullet{'s' if n > 1 else ''}"})
+            continue
+        if sg["kind"] != "summary":
+            for t in sg["keywords_added"]:
+                uses[t] = uses.get(t, 0) + 1
+        suggestions.append(sg)
+
+    # Confirmed skills always go into the Skills section (that's where an ATS and a recruiter look first).
+    hints = {p.skill.lower(): p.category for p in revs.skill_placements}
+    skill_adds, advice = [], list(revs.general_advice)
+    for sk in confirmed:
+        if already_listed(sk, skill_lines):
+            continue
+        ln = choose_line(sk, skill_lines, hints.get(sk.lower()))
+        if ln is None:
+            advice.insert(0, f"Add {sk} to your Skills section: JobPilot couldn't find a skills list it can edit.")
+            continue
+        gain = ats.text_points(jd, resume_text + "\n" + sk, _bullets(blocks)) - base
+        skill_adds.append({"id": f"skill:{sk}", "skill": sk, "category": ln.label, "line": ln.text,
+                           "gain": round(gain, 1)})
 
     accepted = {s["id"]: s["new"] for s in suggestions}
-    combined = round(ats.text_points(jd, resume_text + "\n" + "\n".join(accepted.values()),
+    combined = round(ats.text_points(jd, resume_text + "\n" + "\n".join(accepted.values())
+                                     + "\n" + "\n".join(a["skill"] for a in skill_adds),
                                      _bullets(blocks, accepted)) - base, 1)
 
     analysis.update({"suggestions": suggestions, "rejected": rejected, "confirmed_skills": confirmed,
-                     "missing_skills": still_missing, "advice": revs.general_advice,
-                     "projected_gain": combined})
+                     "missing_skills": still_missing, "advice": advice, "projected_gain": combined,
+                     "skill_adds": skill_adds, "skill_categories": [ln.label for ln in skill_lines],
+                     "humanizer": {**hum, "repeated_openers": humanize.repeated_openers([s["new"] for s in suggestions
+                                                                                          if s["kind"] == "bullet"])}})
     analysis["models"]["revise"] = rev_model
     storage.write(user, job_id, "analysis.json", analysis)
     return {"stage": "analyzed", "suggestions": len(suggestions), "score_before": before["total"],
@@ -144,8 +224,18 @@ async def apply(user: str, job_id: str, edits: dict[str, str], progress: Progres
     tex = storage.read(user, job_id, "original.tex").decode("utf-8")
     blocks = [Block(**b) for b in analysis["blocks"]]
 
+    def build(chosen: dict[str, str]) -> str:
+        """Block edits are {block id: text}; skill additions are {"skill:Docker": "Tools"}."""
+        texts = {k: v for k, v in chosen.items() if not k.startswith("skill:")}
+        skills = {k[6:]: v for k, v in chosen.items() if k.startswith("skill:")}
+        try:
+            ins = skill_inserts(tex, skills) if skills else []
+        except ValueError as e:
+            raise PipelineError(str(e))
+        return apply_revisions(tex, blocks, texts, inserts=ins)
+
     await progress("apply", "Pasting your accepted changes into the LaTeX")
-    new_tex = apply_revisions(tex, blocks, edits)
+    new_tex = build(edits)
     storage.write(user, job_id, "revised.tex", new_tex)
 
     await progress("compile", "Compiling the revised PDF")
@@ -156,11 +246,11 @@ async def apply(user: str, job_id: str, edits: dict[str, str], progress: Progres
         # Find them one at a time, drop them, and build the PDF from the rest.
         await progress("compile", "One change broke the LaTeX; finding and skipping it")
         for bid, text in edits.items():
-            one = await asyncio.to_thread(compile_pdf, apply_revisions(tex, blocks, {bid: text}))
+            one = await asyncio.to_thread(compile_pdf, build({bid: text}))
             if not one.ok:
                 skipped[bid] = one.log.splitlines()[0] if one.log else "compile error"
         edits = {k: v for k, v in edits.items() if k not in skipped}
-        new_tex = apply_revisions(tex, blocks, edits) if edits else tex
+        new_tex = build(edits) if edits else tex
         res = await asyncio.to_thread(compile_pdf, new_tex)
         if not res.ok:
             raise PipelineError("LaTeX did not compile after your changes:\n" + res.log)
@@ -169,7 +259,8 @@ async def apply(user: str, job_id: str, edits: dict[str, str], progress: Progres
     storage.write(user, job_id, "revised.pdf", pdf)
 
     await progress("score", "Re-scoring")
-    after = ats.score(JDProfile(**analysis["jd"]), pdf, _bullets(blocks, edits))
+    after = ats.score(JDProfile(**analysis["jd"]), pdf,
+                      _bullets(blocks, {k: v for k, v in edits.items() if not k.startswith("skill:")}))
     result = {"score_before": analysis["score_before"]["total"], "score_after": after.to_dict(),
               "applied": sorted(edits), "skipped": skipped}
     storage.write(user, job_id, "result.json", result)
