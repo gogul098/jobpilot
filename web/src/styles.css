@@ -356,3 +356,6 @@ footer { padding-bottom: 40px; font-size: 14px; color: var(--muted); max-width: 
 .contact-src { display: inline-block; font-size: 13px; margin: 2px 0 0 4px; color: var(--ink); }
 .contact.src-website { border-color: var(--ink); background: #f4fbff; }
 .contact.src-website.on { background: var(--offer); }
+.note.import { background: #eef6ff; border: var(--bw) solid var(--ink); padding: 10px 14px; margin: 0 0 16px; font-size: 15px; }
+.note.import.warn { background: #fff4e5; }
+.note.import a { color: var(--ink); font-weight: 700; }

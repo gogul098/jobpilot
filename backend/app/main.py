@@ -1,5 +1,6 @@
 """REST + SSE API.
 
+POST /api/analyze            tex_file may also be a PDF resume: it's converted to LaTeX first
 POST /api/analyze            form: jd_text, tex_file | tex_text   -> {job_id}
 GET  /api/jobs/{id}          status + analysis/result JSON
 GET  /api/jobs/{id}/events   Server-Sent Events (replays history, then live)
@@ -82,8 +83,29 @@ def _check_job(user: str, job_id: str):
         storage.job_dir(user, job_id)
     except ValueError:
         raise HTTPException(404)
-    if storage.read(user, job_id, "original.tex") is None:
+    if storage.read(user, job_id, "original.tex") is None and storage.read(user, job_id, "source.pdf") is None:
         raise HTTPException(404, "no such job")
+
+
+async def _store_resume(user: str, tex_file: UploadFile | None, tex_text: str | None) -> str:
+    """Save an uploaded .tex (checked for unsafe commands) or PDF (converted later by the worker). -> job id"""
+    raw = await tex_file.read() if tex_file else (tex_text or "").encode()
+    job_id = uuid.uuid4().hex[:16]
+    if raw[:5] == b"%PDF-":
+        from .pdf_import import MAX_PDF
+        if len(raw) > MAX_PDF:
+            raise HTTPException(400, "that PDF is over 5 MB; export it again without large images")
+        storage.write(user, job_id, "source.pdf", raw)
+        return job_id
+    tex = raw.decode("utf-8", "replace")
+    if "\\documentclass" not in tex:
+        raise HTTPException(400, "upload your resume as a PDF, or the .tex source (it must contain \\documentclass)")
+    try:
+        check_safe(tex)
+    except UnsafeLatex as e:
+        raise HTTPException(400, str(e))
+    storage.write(user, job_id, "original.tex", tex)
+    return job_id
 
 
 @app.post("/api/analyze")
@@ -92,15 +114,7 @@ async def analyze(jd_text: str = Form(...), tex_file: UploadFile | None = File(N
                   _rl: None = Depends(rate_limit)):
     if not jd_text.strip() or len(jd_text) > MAX_JD:
         raise HTTPException(400, "job description is empty or too long")
-    tex = (await tex_file.read()).decode("utf-8", "replace") if tex_file else (tex_text or "")
-    if "\\documentclass" not in tex:
-        raise HTTPException(400, "upload the .tex source of your resume (it must contain \\documentclass)")
-    try:
-        check_safe(tex)
-    except UnsafeLatex as e:
-        raise HTTPException(400, str(e))
-    job_id = uuid.uuid4().hex[:16]
-    storage.write(user, job_id, "original.tex", tex)
+    job_id = await _store_resume(user, tex_file, tex_text)
     start = await count(app.state.redis, job_id)
     await emit(app.state.redis, job_id, "queue", "queued", "Waiting for a worker")
     await app.state.redis.enqueue_job("analyze_job", user, job_id, jd_text, _job_id=f"an-{job_id}")
@@ -182,7 +196,7 @@ async def events(job_id: str, from_: int = Query(0, alias="from", ge=0),
 @app.get("/api/jobs/{job_id}/files/{name}")
 async def file(job_id: str, name: str, user: str = Depends(current_user)):
     _check_job(user, job_id)
-    if name not in {"original.pdf", "revised.pdf", "revised.tex"}:
+    if name not in {"original.pdf", "original.tex", "revised.pdf", "revised.tex"}:
         raise HTTPException(404)
     data = storage.read(user, job_id, name)
     if data is None:
@@ -237,15 +251,7 @@ async def recommend_new(tex_file: UploadFile | None = File(None), tex_text: str 
                         location: str = Form(""), remote: bool = Form(False),
                         user: str = Depends(current_user), _rl: None = Depends(rate_limit)):
     """Best jobs for a resume, no job description needed."""
-    tex = (await tex_file.read()).decode("utf-8", "replace") if tex_file else (tex_text or "")
-    if "\\documentclass" not in tex:
-        raise HTTPException(400, "upload the .tex source of your resume (it must contain \\documentclass)")
-    try:
-        check_safe(tex)
-    except UnsafeLatex as e:
-        raise HTTPException(400, str(e))
-    job_id = uuid.uuid4().hex[:16]
-    storage.write(user, job_id, "original.tex", tex)
+    job_id = await _store_resume(user, tex_file, tex_text)
     return await _enqueue_recommend(user, job_id, location, remote)
 
 

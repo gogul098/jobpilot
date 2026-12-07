@@ -88,3 +88,39 @@ class ResumeProfile(BaseModel):
     skills: list[str] = Field(default_factory=list)          # tools/skills the resume really shows
     domains: list[str] = Field(default_factory=list)         # e.g. "computer vision", "fintech"
     locations: list[str] = Field(default_factory=list)       # places named in the resume header/education
+
+
+# ---------------- PDF import ----------------
+
+class ContactItem(BaseModel):
+    text: str                                     # as shown, e.g. "github.com/gogul098"
+    url: str | None = None                        # link target if any (mailto:, https://)
+
+
+class ImportedEntry(BaseModel):
+    title: str = ""                               # company / project / school
+    subtitle: str = ""                            # role / degree
+    dates: str = ""
+    location: str = ""
+    stack: str = ""                               # tech list shown next to a project title
+    bullets: list[str] = Field(default_factory=list)
+
+
+class SkillRow(BaseModel):
+    label: str = ""
+    items: str = ""                               # "Python, SQL, Java" exactly as written
+
+
+class ImportedSection(BaseModel):
+    title: str
+    kind: Literal["summary", "entries", "skills", "list", "text"] = "text"
+    text: str = ""                                # summary / text
+    entries: list[ImportedEntry] = Field(default_factory=list)
+    skills: list[SkillRow] = Field(default_factory=list)
+    items: list[str] = Field(default_factory=list)   # list sections (certifications, achievements ...)
+
+
+class ImportedResume(BaseModel):
+    name: str = ""
+    contact: list[ContactItem] = Field(default_factory=list)
+    sections: list[ImportedSection] = Field(default_factory=list)
