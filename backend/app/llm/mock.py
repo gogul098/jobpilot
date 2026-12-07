@@ -43,6 +43,8 @@ def mock_response(task: str, payload: dict) -> dict:
         return {"revisions": revs, "missing_skills": payload.get("missing_skills", []),
                 "skill_placements": [{"skill": c, "category": lines[-1]} for c in payload.get("confirmed_skills", []) if lines],
                 "general_advice": ["Mock mode is on."]}
+    if task == "pdf_to_resume":
+        return mock_pdf_to_resume(payload["marked_text"], payload.get("links", []))
     if task == "humanize":
         return {"items": [{"id": it["id"], "text": it["draft"].replace(" in order to ", " to ")} for it in payload["items"]]}
     if task == "email_draft":
@@ -93,3 +95,59 @@ def mock_jobs(jd) -> list[dict]:
                     "description": f"{t} at {c}. Requirements: {d}.",
                     "linkedin_url": f"https://www.linkedin.com/jobs/view/{4000000000 + i}/" if i % 2 == 0 else ""})
     return out
+
+
+DATE_LINE = re.compile(r"^((19|20)\d\d|present|current|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[\w .,/\u2013-]*$", re.I)
+
+
+def mock_pdf_to_resume(marked: str, links: list[str]) -> dict:
+    """Rule-based stand-in for the model: good enough for clean, single-column resumes."""
+    lines = [l.strip() for l in marked.splitlines() if l.strip()]
+    name, contact, sections = "", [], []
+    i = 0
+    if lines and lines[0].startswith("# "):
+        name = lines[0][2:].strip()
+        i = 1
+    while i < len(lines) and not lines[i].startswith("## "):
+        for part in re.split(r"\s*[|\u00b7\u2022]\s*", lines[i]):
+            if part:
+                url = next((l for l in links if part.lower().rstrip("/") in l.lower()), None)
+                contact.append({"text": part, "url": url})
+        i += 1
+    cur = None
+    for line in lines[i:]:
+        if line.startswith("## "):
+            title = line[3:].strip()
+            t = title.lower()
+            kind = ("summary" if re.search(r"summary|objective|profile|about", t) else
+                    "skills" if "skill" in t else
+                    "list" if re.search(r"certif|award|achiev|honou?r|language", t) else "entries")
+            cur = {"title": title, "kind": kind, "text": "", "entries": [], "skills": [], "items": []}
+            sections.append(cur)
+            continue
+        if cur is None:
+            continue
+        clean = line.strip("*").strip()
+        if cur["kind"] == "summary":
+            cur["text"] = (cur["text"] + " " + clean).strip()
+        elif cur["kind"] == "skills":
+            label, _, items = clean.partition(":")
+            cur["skills"].append({"label": label.strip(), "items": items.strip()} if items else {"label": "", "items": clean})
+        elif cur["kind"] == "list":
+            cur["items"].append(clean.lstrip("\u2022-* ").strip())
+        else:
+            ents = cur["entries"]
+            if clean.startswith(("\u2022", "\u25aa", "- ")):
+                if not ents:
+                    ents.append({"title": "", "subtitle": "", "dates": "", "location": "", "stack": "", "bullets": []})
+                ents[-1]["bullets"].append(clean.lstrip("\u2022\u25aa- ").strip())
+            elif DATE_LINE.match(clean) and ents and not ents[-1]["dates"] and not ents[-1]["bullets"]:
+                ents[-1]["dates"] = clean
+            elif ents and ents[-1]["bullets"] and not ("|" in clean):
+                ents[-1]["bullets"][-1] += " " + clean      # wrapped bullet
+            else:
+                title, _, rest = clean.partition("|")
+                is_project = cur["title"].lower().startswith("project")
+                ents.append({"title": title.strip(), "subtitle": "" if is_project else rest.strip(),
+                             "dates": "", "location": "", "stack": rest.strip() if is_project else "", "bullets": []})
+    return {"name": name, "contact": contact, "sections": sections}

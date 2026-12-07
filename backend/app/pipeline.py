@@ -21,7 +21,7 @@ from .latex.skills import already_listed, choose_line, find_skill_lines, skill_i
 from .latex.compile import compile_pdf
 from .latex.extract import Block, extract_blocks
 from .llm.router import ModelRouter
-from .schemas import EmailDraft, HumanizedSet, JDProfile, ResumeProfile, Revision, RevisionSet
+from .schemas import EmailDraft, HumanizedSet, ImportedResume, JDProfile, ResumeProfile, Revision, RevisionSet
 from . import jobs_search, storage
 
 Progress = Callable[[str, str], Awaitable[None]]
@@ -43,8 +43,33 @@ def _bullets(blocks: list[Block], edits: dict[str, str] | None = None) -> list[s
     return [edits.get(b.id, b.text) for b in blocks if b.kind == "bullet"]
 
 
+async def import_pdf(router: ModelRouter, user: str, job_id: str, progress: Progress) -> str:
+    """PDF upload -> LaTeX (Jake's template), saved as original.tex. Returns the .tex."""
+    from . import pdf_import
+    await progress("import", "Reading your PDF")
+    try:
+        pdf = pdf_import.read_pdf(storage.read(user, job_id, "source.pdf"))
+    except ValueError as e:
+        raise PipelineError(str(e))
+    await progress("import", "Turning your PDF into editable LaTeX")
+    resume, model = await router.complete_json(
+        "pdf_to_resume", {"marked_text": pdf["marked"][:25000], "links": pdf["links"][:20]}, ImportedResume)
+    if not resume.sections:
+        raise PipelineError("Couldn't find any resume sections in that PDF. Try uploading the .tex instead.")
+    tex = pdf_import.render_jake(resume)
+    check = pdf_import.fidelity(resume, pdf["text"])
+    res = await asyncio.to_thread(compile_pdf, tex)
+    if not res.ok:   # every string is escaped, so this means a bug; say so plainly
+        raise PipelineError("The converted LaTeX didn't compile:\n" + res.log)
+    storage.write(user, job_id, "original.tex", tex)
+    storage.write(user, job_id, "import.json", {**check, "pages": pdf["pages"], "model": model,
+                                                "sections": [s.title for s in resume.sections]})
+    return tex
+
+
 async def analyze(router: ModelRouter, user: str, job_id: str, jd_text: str, progress: Progress) -> dict:
-    tex = storage.read(user, job_id, "original.tex").decode("utf-8")
+    raw = storage.read(user, job_id, "original.tex")
+    tex = raw.decode("utf-8") if raw is not None else await import_pdf(router, user, job_id, progress)
 
     await progress("jd", "Reading the job description")
     jd, jd_model = await router.complete_json("jd_extract", {"jd_text": jd_text[:20000]}, JDProfile)
@@ -78,7 +103,8 @@ async def analyze(router: ModelRouter, user: str, job_id: str, jd_text: str, pro
     before = ats.score(jd, pdf, _bullets(blocks))
     analysis = {"jd": jd.model_dump(), "blocks": [b.to_dict() for b in blocks],
                 "pdf_text": ats.pdf_facts(pdf)["text"], "score_before": before.to_dict(),
-                "confirmed_skills": [], "models": {"jd": jd_model}, "repairs": repairs}
+                "confirmed_skills": [], "models": {"jd": jd_model}, "repairs": repairs,
+                "imported": storage.read_json(user, job_id, "import.json")}
     storage.write(user, job_id, "analysis.json", analysis)
     return await _suggest(router, user, job_id, analysis, [], progress)
 
@@ -352,6 +378,12 @@ async def _resume_text(user: str, job_id: str, progress: Progress) -> str:
     if analysis and analysis.get("pdf_text"):
         return analysis["pdf_text"]
     pdf = storage.read(user, job_id, "original.pdf")
+    if pdf is None and storage.read(user, job_id, "original.tex") is None:
+        from . import pdf_import       # uploaded a PDF: its text is all this step needs
+        try:
+            return pdf_import.read_pdf(storage.read(user, job_id, "source.pdf"))["text"]
+        except ValueError as e:
+            raise PipelineError(str(e))
     if pdf is None:
         await progress("compile", "Compiling your resume")
         tex = storage.read(user, job_id, "original.tex").decode("utf-8")

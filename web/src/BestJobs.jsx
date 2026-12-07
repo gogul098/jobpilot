@@ -6,7 +6,7 @@ const LEVEL = { student: "Student", intern: "Intern", entry: "Entry level", juni
 
 /**
  * Best jobs for your resume: no job description needed.
- * Uses the analysed job's resume if there is one, otherwise uploads the chosen .tex on its own
+ * Uses the analysed job's resume if there is one, otherwise uploads the chosen resume (PDF or .tex) on its own
  * and deletes it from the server as soon as the results are in.
  */
 export default function BestJobs({ token, file, jobId, analysis, tracker, onTailor, needKey }) {
@@ -20,7 +20,7 @@ export default function BestJobs({ token, file, jobId, analysis, tracker, onTail
   async function find() {
     setMsg(""); setSteps([]);
     if (!token) { needKey(); setMsg("Add your access token first (key button, top right)."); return; }
-    if (!file && !(jobId && analysis)) { setMsg("Add your resume's .tex file above first."); return; }
+    if (!file && !(jobId && analysis)) { setMsg("Add your resume (PDF or .tex) above first."); return; }
     setState("working");
     let id = null, temp = false;
     try {

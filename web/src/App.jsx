@@ -58,7 +58,7 @@ export default function App() {
   const analyze = () => run(async () => {
     if (!token) { setShowKey(true); throw new Error("Add your access token first (key button, top right)."); }
     if (!jd.trim()) throw new Error("Paste the job posting first.");
-    if (!file) throw new Error("Add your resume's .tex file.");
+    if (!file) throw new Error("Add your resume (PDF or .tex).");
     if (jobId) api.remove(token, jobId).catch(() => {});
     setAnalysis(null); setResult(null);
     const { job_id, from } = await api.analyze(token, jd, file);
@@ -154,6 +154,7 @@ export default function App() {
 
         {analysis && (
           <>
+            {analysis.imported && <ImportNote imp={analysis.imported} href={api.fileUrl(token, jobId, "original.tex")} />}
             {analysis.repairs?.length > 0 && (
               <p className="note repair">Your .tex didn't compile as uploaded, so JobPilot fixed it: {analysis.repairs.join(" ")} The download includes the fix.</p>
             )}
@@ -226,23 +227,31 @@ function projected(a, picked) {
 function Dropzone({ file, setFile }) {
   const [over, setOver] = useState(false);
   const input = useRef(null);
-  const take = (f) => { if (f && /\.(tex|txt)$/i.test(f.name)) setFile(f); };
+  const [bad, setBad] = useState("");
+  const take = (f) => {
+    if (!f) return;
+    if (!/\.(tex|txt|pdf)$/i.test(f.name)) { setBad("Use a PDF or a .tex file."); return; }
+    if (f.size > 5_000_000) { setBad("That file is over 5 MB."); return; }
+    setBad(""); setFile(f);
+  };
+  const isPdf = file && /\.pdf$/i.test(file.name);
   return (
     <div className={`card folder ${over ? "over" : ""} ${file ? "has" : ""}`}
          onDragOver={(e) => { e.preventDefault(); setOver(true); }}
          onDragLeave={() => setOver(false)}
          onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files[0]); }}>
-      <span className="tab" aria-hidden="true">resume.tex</span>
+      <span className="tab" aria-hidden="true">{isPdf ? "resume.pdf" : "resume.tex"}</span>
       <span className="card-title">Your resume</span>
       <button className="drop" onClick={() => input.current.click()}>
         {file ? (
-          <><b>{file.name}</b><span>{(file.size / 1024).toFixed(1)} KB · click to swap</span></>
+          <><b>{file.name}</b><span>{(file.size / 1024).toFixed(1)} KB · {isPdf ? "will be converted to LaTeX · " : ""}click to swap</span></>
         ) : (
-          <><b>Drop your .tex file here</b><span>or click to choose it. Overleaf: Menu, Download, Source.</span></>
+          <><b>Drop your resume here: PDF or .tex</b><span>or click to choose it. A PDF is converted to an editable LaTeX resume. From Overleaf: Menu, Download, Source.</span></>
         )}
       </button>
-      <input ref={input} type="file" accept=".tex,.txt,text/x-tex,text/plain" hidden onChange={(e) => take(e.target.files[0])} />
-      <p className="note">Works with Jake's Resume, Awesome-CV and plain itemize resumes. Your Skills section is never edited.</p>
+      <input ref={input} type="file" accept=".pdf,.tex,.txt,application/pdf,text/x-tex,text/plain" hidden onChange={(e) => take(e.target.files[0])} />
+      {bad && <p className="error" role="alert">{bad}</p>}
+      <p className="note">.tex: works with Jake's Resume, Awesome-CV and plain itemize resumes. PDF: any resume with selectable text (not a scan); it's rebuilt in Jake's template.</p>
     </div>
   );
 }
@@ -447,6 +456,18 @@ function HumanizerNote({ h }) {
       <span>{parts.length ? parts.join("; ") + "." : "The rewrites already read naturally."} Every reworded line is fact-checked again.
         {h.skipped && ` ${h.skipped}`}
         {h.repeated_openers?.length > 0 && ` Several bullets start with "${h.repeated_openers.join('", "')}"; vary a few when you edit.`}</span>
+    </div>
+  );
+}
+
+function ImportNote({ imp, href }) {
+  const low = imp.coverage < 90;
+  return (
+    <div className={`note import ${low || imp.new_numbers?.length ? "warn" : ""}`}>
+      <b>Converted from your PDF.</b> JobPilot rebuilt your resume in LaTeX (Jake's template) with {imp.sections.length} sections,
+      keeping {imp.coverage}% of your PDF's wording. Check it once: <a href={href} download="resume-converted.tex">download the converted .tex</a>, or open it in Overleaf.
+      {low && <> Some text may be missing{imp.missing?.length ? ` (e.g. ${imp.missing.slice(0, 5).join(", ")})` : ""}; compare it with your PDF before sending.</>}
+      {imp.new_numbers?.length > 0 && <> These numbers aren't in your PDF, so check them: {imp.new_numbers.join(", ")}.</>}
     </div>
   );
 }

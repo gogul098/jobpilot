@@ -148,8 +148,17 @@ Free-tier notes:
 
 Local Docker uses `docker compose up` (separate API and worker containers, Redis with persistence).
 
+## PDF resumes
+You can upload a PDF instead of a `.tex`. JobPilot turns it into an editable LaTeX resume, then everything else works the same.
+1. `pdf_import.read_pdf` (PyMuPDF) reads the text with layout marks (name, headings, bold lines, bullets) and the PDF's links. Bullet glyphs from Word and Canva exports, including Word's private-use symbols, are normalised.
+2. The `pdf_to_resume` model task (`context/pdf_to_resume.md`) sorts the text into sections and entries, copying it word for word. It only rejoins wrapped lines, and writes no LaTeX.
+3. `render_jake` writes the LaTeX in Jake's template, escaping every string. The result always compiles and can't contain unsafe commands.
+4. `fidelity` compares the result with the PDF. The page shows how much of the PDF's wording was kept, any number that isn't in the PDF, and a download of the converted `.tex` to check once or open in Overleaf.
+- Scanned (image-only) or password-protected PDFs are refused with a clear message. The limit is 5 MB.
+- **Best jobs for your resume** reads a PDF's text directly, with no conversion.
+
 ## Supported resume templates
-Jake's Resume (`\resumeItem`), plain `itemize`/`enumerate` resumes, Awesome-CV (`\cvitem`). For a custom bullet macro, add its name to `BULLET_MACROS` in `app/latex/extract.py`.
+Jake's Resume (`\resumeItem`), plain `itemize`/`enumerate` resumes, Awesome-CV (`\cvitem`), or any text PDF (see above). For a custom bullet macro, add its name to `BULLET_MACROS` in `app/latex/extract.py`.
 
 ## Multi-user later
 - `current_user()` in `main.py` is the only auth hook. Swap the shared token for a Clerk or Supabase JWT.
