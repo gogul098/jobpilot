@@ -164,8 +164,9 @@ After an analysis, the **Apply** section has two parts.
 **Email HR.**
 - **Find HR contacts** lists who to write to, best first:
   1. people and addresses named in the posting;
-  2. HR, talent-acquisition and hiring-inbox emails at the company's domain from Hunter.io, each with a confidence score (needs `HUNTER_API_KEY`);
-  3. without Hunter, the common inboxes `careers@`, `hr@` and `jobs@` at the company's domain, labelled as unverified guesses.
+  2. addresses published on the company's own website (home, careers, jobs, contact and about pages). Free, no key needed;
+  3. HR, talent-acquisition and hiring-inbox emails from Hunter.io, then Tomba.io, each with a confidence score (needs a free key);
+  4. only when nothing real turned up: the common inboxes `careers@`, `hr@` and `jobs@` at the company's domain, labelled as unverified guesses.
 - Click a contact to fill **To** and the greeting name. **Recruiters on LinkedIn** opens a LinkedIn people search for that company, for you to browse yourself.
 - The model writes a 120–200 word email for this job.
 - It features your two most relevant projects with their GitHub links, all taken from your resume's project headings.
@@ -203,9 +204,17 @@ After an analysis, the **Apply** section has two parts.
 - With none set, only the **Search on LinkedIn** buttons work. They open a LinkedIn search for similar roles posted in the past week.
 
 ### HR contacts setup (optional)
-- Create a free account at hunter.io, copy the API key from **API → API keys**, and set `HUNTER_API_KEY` in Render.
-- The free plan has a small monthly quota. Each company costs one or two searches: first the HR department, then, if that's empty, recruiter titles. Results are cached for 7 days per company.
-- JobPilot reads the company domain from the posting's website, apply email or contacts. When there's none, it asks Hunter by company name.
+- **Company website** (on by default, free): JobPilot reads up to 8 pages of the company's site (home, `/careers`, `/jobs`, `/contact`, `/about` ...).
+  - It keeps only addresses at the company's own domain: hiring inboxes first, then people, then general inboxes like `info@`. It skips `no-reply@`, `press@`, `support@` and similar.
+  - It only connects to public websites (never private or internal network addresses) and checks every redirect.
+  - Results are cached for 7 days. `WEBSITE_SCAN=0` turns it off.
+- **Hunter.io:** create a free account, copy the key from **API → API keys**, and set `HUNTER_API_KEY`.
+- **Tomba.io:** create a free account, copy the key (`ta_...`) and secret (`ts_...`) from **API keys**, and set `TOMBA_API_KEY` and `TOMBA_API_SECRET`.
+  - The free plan is about 25 searches a month and 5 a day.
+- With both keys set, Hunter is asked first, and Tomba only when Hunter finds no one or its quota is used up. That way the two free plans add up.
+  - Each company costs one or two searches: first the HR department, then, if that's empty, recruiter titles.
+  - Results are cached for 7 days per company.
+- JobPilot reads the company domain from the posting's website, apply email or contacts. When there's none, the paid services are asked by company name and the website scan is skipped.
 
 ### Email setup (one time, about 10 minutes)
 JobPilot uses the Gmail API with only the `gmail.send` permission: it can send as you, but it can't read your mail.
