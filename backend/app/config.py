@@ -46,6 +46,13 @@ class Settings:
     jobs_country: str = os.getenv("JOBS_COUNTRY", "in")
     jobs_default_location: str = os.getenv("JOBS_DEFAULT_LOCATION", "India")
     jobs_mock: bool = os.getenv("JOBS_MOCK", "") == "1"
+    # LinkedIn's public (logged-out) job search pages. No account or login is used, but LinkedIn's
+    # terms don't allow automated access and it may throttle the server's IP, so it's opt-in.
+    linkedin_jobs: bool = os.getenv("LINKEDIN_JOBS", "") == "1"
+    linkedin_details: int = int(os.getenv("LINKEDIN_DETAILS", "10"))   # job pages fetched for descriptions
+
+    # ---- HR contacts ----
+    hunter_key: str = os.getenv("HUNTER_API_KEY", "")         # hunter.io, free plan works
 
     # ---- phase 2: email via the Gmail API ----
     google_client_id: str = os.getenv("GOOGLE_CLIENT_ID", "")
@@ -54,6 +61,9 @@ class Settings:
     gmail_sender_name: str = os.getenv("GMAIL_SENDER_NAME", "")
     email_daily_limit: int = int(os.getenv("EMAIL_DAILY_LIMIT", "15"))   # keeps you out of spam filters
     gmail_mock: bool = os.getenv("GMAIL_MOCK", "") == "1"
+
+    # Second model pass that rewrites suggestions in the candidate's own voice (plain wording).
+    humanize: bool = os.getenv("HUMANIZE", "1") != "0"
 
     llm_mock: bool = os.getenv("LLM_MOCK", "") == "1"  # offline demo / tests
 

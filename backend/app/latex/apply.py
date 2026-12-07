@@ -65,8 +65,9 @@ def render_block(original: Block, new_text: str, keep_bold: bool = True) -> str:
 
 
 def apply_revisions(tex: str, blocks: list[Block], new_texts: dict[str, str],
-                    keep_bold: bool = True) -> str:
-    """Replace each block's span with its revision, last block first so offsets stay valid."""
+                    keep_bold: bool = True, inserts: list[tuple[int, str]] = ()) -> str:
+    """Replace each block's span with its revision, and add `inserts` ((offset, LaTeX) pairs,
+    e.g. new skills), last position first so every offset stays valid."""
     by_id = {b.id: b for b in blocks}
     for bid in new_texts:
         if bid not in by_id:
@@ -74,6 +75,12 @@ def apply_revisions(tex: str, blocks: list[Block], new_texts: dict[str, str],
         b = by_id[bid]
         if tex[b.start:b.end] != b.source:
             raise ValueError(f"source changed under block {bid}; re-extract before applying")
-    for b in sorted((by_id[i] for i in new_texts), key=lambda b: b.start, reverse=True):
-        tex = tex[:b.start] + render_block(b, new_texts[b.id], keep_bold) + tex[b.end:]
+    ops: list[tuple[int, int, str]] = [(by_id[i].start, by_id[i].end, render_block(by_id[i], t, keep_bold))
+                                       for i, t in new_texts.items()]
+    merged: dict[int, str] = {}
+    for pos, text in inserts:                 # several skills on one line: keep their order
+        merged[pos] = merged.get(pos, "") + text
+    ops += [(pos, pos, text) for pos, text in merged.items()]
+    for start, end, text in sorted(ops, key=lambda o: (o[0], o[1]), reverse=True):
+        tex = tex[:start] + text + tex[end:]
     return tex

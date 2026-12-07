@@ -6,6 +6,10 @@ GET  /api/jobs/{id}/events   Server-Sent Events (replays history, then live)
 POST /api/jobs/{id}/suggest  {"confirmed_skills": ["Docker"]}  re-suggest using skills you really have
 POST /api/jobs/{id}/apply    {"edits": {"b03": "new text", ...}}
 GET  /api/jobs/{id}/files/{original.pdf|revised.pdf|revised.tex}
+POST /api/jobs/{id}/similar  jobs like this one, ranked against your resume
+POST /api/jobs/{id}/hr-contacts  HR / recruiter emails for this job's company
+POST /api/recommend          form: tex_file | tex_text, location, remote -> {job_id}  best jobs for a resume
+POST /api/jobs/{id}/recommend {"location": "", "remote": false}  same, for an analysed job
 DELETE /api/jobs/{id}         delete the job's temporary files now
 """
 from __future__ import annotations
@@ -26,7 +30,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
-from . import gmail, jobs_search, storage
+from . import gmail, hr_contacts, jobs_search, storage
 from .config import settings
 from .events import count, emit, history
 from .latex.compile import UnsafeLatex, check_safe
@@ -146,7 +150,8 @@ async def job(job_id: str, user: str = Depends(current_user)):
     return {"state": {k.decode(): v.decode() for k, v in state.items()},
             "analysis": storage.read_json(user, job_id, "analysis.json"),
             "result": storage.read_json(user, job_id, "result.json"),
-            "email": storage.read_json(user, job_id, "email.json")}
+            "email": storage.read_json(user, job_id, "email.json"),
+            "recommend": storage.read_json(user, job_id, "recommend.json")}
 
 
 @app.get("/api/jobs/{job_id}/events")
@@ -198,18 +203,57 @@ async def similar(job_id: str, user: str = Depends(current_user), _rl: None = De
         raise HTTPException(409, "analysis not finished")
     from .schemas import JDProfile
     jd = JDProfile(**analysis["jd"])
-    resume = analysis["pdf_text"]
-    key = "jobsearch:" + jobs_search.search_query(jd).lower() + "|" + (jd.location or "").lower()
-    cached = await app.state.redis.get(key)
-    if cached:  # job APIs have small free quotas: reuse a search for 6 hours
-        raw = json.loads(cached)
-        hits = [jobs_search.JobHit(**h) for h in raw["jobs"]]
-        raw["jobs"] = [h.to_dict() for h in jobs_search.rank(hits, jd, resume)]
-        return raw
-    result = await jobs_search.find_similar(jd, resume)
-    if result["jobs"]:
-        await app.state.redis.set(key, json.dumps(result), ex=6 * 3600)
-    return result
+    return await jobs_search.find_similar(jd, analysis["pdf_text"], redis=app.state.redis)
+
+
+@app.post("/api/jobs/{job_id}/hr-contacts")
+async def hr(job_id: str, user: str = Depends(current_user), _rl: None = Depends(rate_limit)):
+    """Who to email: contacts named in the posting, plus HR emails at the company from Hunter.io."""
+    _check_job(user, job_id)
+    analysis = storage.read_json(user, job_id, "analysis.json")
+    if not analysis:
+        raise HTTPException(409, "analysis not finished")
+    from .schemas import JDProfile
+    return await hr_contacts.find(JDProfile(**analysis["jd"]), redis=app.state.redis)
+
+
+# ---------------- best jobs for a resume ----------------
+
+class RecommendBody(BaseModel):
+    location: str = ""
+    remote: bool = False
+
+
+async def _enqueue_recommend(user: str, job_id: str, location: str, remote: bool) -> dict:
+    start = await count(app.state.redis, job_id)
+    await emit(app.state.redis, job_id, "queue", "queued", "Waiting for a worker")
+    await app.state.redis.enqueue_job("recommend_job", user, job_id, location.strip()[:80], bool(remote),
+                                      _job_id=f"rc-{job_id}-{uuid.uuid4().hex[:6]}")
+    return {"job_id": job_id, "from": start}
+
+
+@app.post("/api/recommend")
+async def recommend_new(tex_file: UploadFile | None = File(None), tex_text: str | None = Form(None),
+                        location: str = Form(""), remote: bool = Form(False),
+                        user: str = Depends(current_user), _rl: None = Depends(rate_limit)):
+    """Best jobs for a resume, no job description needed."""
+    tex = (await tex_file.read()).decode("utf-8", "replace") if tex_file else (tex_text or "")
+    if "\\documentclass" not in tex:
+        raise HTTPException(400, "upload the .tex source of your resume (it must contain \\documentclass)")
+    try:
+        check_safe(tex)
+    except UnsafeLatex as e:
+        raise HTTPException(400, str(e))
+    job_id = uuid.uuid4().hex[:16]
+    storage.write(user, job_id, "original.tex", tex)
+    return await _enqueue_recommend(user, job_id, location, remote)
+
+
+@app.post("/api/jobs/{job_id}/recommend")
+async def recommend_for_job(job_id: str, body: RecommendBody, user: str = Depends(current_user),
+                            _rl: None = Depends(rate_limit)):
+    _check_job(user, job_id)
+    return await _enqueue_recommend(user, job_id, body.location, body.remote)
 
 
 # ---------------- phase 2: email ----------------

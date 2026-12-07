@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, BUILT_IN_TOKEN, getToken, setToken } from "./api.js";
 import { ApplyDesk, Tracker, useTracker } from "./Apply.jsx";
+import BestJobs from "./BestJobs.jsx";
 
 const STEPS = ["Paste the job", "Get scored", "Pick rewrites", "Download PDF"];
 const COMPONENT_NAMES = {
@@ -41,7 +42,8 @@ export default function App() {
     const data = await api.job(token, id);
     const a = data.analysis;
     setAnalysis(a);
-    setPicked(Object.fromEntries(a.suggestions.map((s) => [s.id, s.new])));
+    setPicked(Object.fromEntries([...a.suggestions.map((s) => [s.id, s.new]),
+                                  ...(a.skill_adds || []).map((k) => [k.id, k.category])]));
     setSkills(a.confirmed_skills || []);
     setPhase("review");
   }
@@ -146,6 +148,10 @@ export default function App() {
 
         {(busy || (steps.length > 0 && error)) && <Progress steps={steps} busy={busy} />}
 
+        <BestJobs token={token} file={file} jobId={jobId} analysis={analysis} tracker={tracker}
+                  needKey={() => setShowKey(true)}
+                  onTailor={(text) => { setJd(text); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
+
         {analysis && (
           <>
             {analysis.repairs?.length > 0 && (
@@ -159,8 +165,8 @@ export default function App() {
                        onResuggest={resuggest} busy={busy} />
             <div className="applybar">
               <span>
-                {Object.keys(picked).length} of {analysis.suggestions.length} rewrites picked
-                {analysis.suggestions.length > 0 && (
+                {Object.keys(picked).length} of {analysis.suggestions.length + (analysis.skill_adds?.length || 0)} changes picked
+                {analysis.suggestions.length + (analysis.skill_adds?.length || 0) > 0 && (
                   <>; score now <b>{Math.round(analysis.score_before.total)}</b>, about <b>{Math.round(analysis.score_before.total + projected(analysis, picked))}</b> after</>
                 )}
               </span>
@@ -186,7 +192,7 @@ export default function App() {
               </div>
               {result.skipped && Object.keys(result.skipped).length > 0 && (
                 <p className="error">
-                  {Object.keys(result.skipped).length} change{Object.keys(result.skipped).length > 1 ? "s" : ""} broke the LaTeX, so {Object.keys(result.skipped).length > 1 ? "they were" : "it was"} left out: {Object.entries(result.skipped).map(([id, why]) => `${(analysis?.suggestions.find((x) => x.id === id)?.context || id).split(" | ")[0]} (${why})`).join("; ")}
+                  {Object.keys(result.skipped).length} change{Object.keys(result.skipped).length > 1 ? "s" : ""} broke the LaTeX, so {Object.keys(result.skipped).length > 1 ? "they were" : "it was"} left out: {Object.entries(result.skipped).map(([id, why]) => `${id.startsWith("skill:") ? `${id.slice(6)} in Skills` : (analysis?.suggestions.find((x) => x.id === id)?.context || id).split(" | ")[0]} (${why})`).join("; ")}
                 </p>
               )}
               <p className="note">Your files are deleted when you press Done, or automatically after an hour.</p>
@@ -214,7 +220,7 @@ export default function App() {
 
 function projected(a, picked) {
   // Sum of per-suggestion gains for the picked ones (an estimate; the server re-scores the real PDF).
-  return a.suggestions.filter((s) => s.id in picked).reduce((t, s) => t + Math.max(0, s.gain), 0);
+  return [...a.suggestions, ...(a.skill_adds || [])].filter((s) => s.id in picked).reduce((t, s) => t + Math.max(0, s.gain), 0);
 }
 
 function Dropzone({ file, setFile }) {
@@ -326,6 +332,11 @@ function Revisions({ a, picked, setPicked, skills, setSkills, onResuggest, busy 
     return n;
   });
   const edit = (id, text) => setPicked((p) => ({ ...p, [id]: text }));
+  const toggleSkill = (k) => setPicked((p) => {
+    const n = { ...p };
+    if (k.id in n) delete n[k.id]; else n[k.id] = k.category;
+    return n;
+  });
   const allSkills = useMemo(() => [...new Set([...(a.confirmed_skills || []), ...(a.missing_skills || [])])], [a]);
 
   return (
@@ -334,6 +345,7 @@ function Revisions({ a, picked, setPicked, skills, setSkills, onResuggest, busy 
         <h2>Rewrites for this job</h2>
         <p>Ranked by how much each one lifts your score. Untick any you don't like, or edit the new text before applying.</p>
       </div>
+      <HumanizerNote h={a.humanizer} />
 
       {a.suggestions.length === 0 && (
         <div className="card empty">No safe rewrites yet. If you really have any of the skills below, tick them and rewrite again.</div>
@@ -351,6 +363,7 @@ function Revisions({ a, picked, setPicked, skills, setSkills, onResuggest, busy 
               <span className={`gain ${s.gain > 0 ? "pos" : ""}`}>{s.gain > 0 ? `+${s.gain}` : "±0"}</span>
             </header>
             <p className="why">{s.reason}{s.keywords_added?.length > 0 && <> Shows: {s.keywords_added.join(", ")}.</>}</p>
+            {s.tells?.length > 0 && <p className="tells">Still sounds machine-written: {s.tells.join(", ")}. Edit it below.</p>}
             <del>{s.old}</del>
             <textarea aria-label="New text" value={on ? picked[s.id] : s.new} disabled={!on}
                       onChange={(e) => edit(s.id, e.target.value)} rows={3} />
@@ -367,10 +380,37 @@ function Revisions({ a, picked, setPicked, skills, setSkills, onResuggest, busy 
         </details>
       )}
 
+      {a.skill_adds?.length > 0 && (
+        <div className="card skill-adds">
+          <span className="card-title">Add to your Skills section</span>
+          <p className="note top">Skills you confirmed. They go at the end of the line you choose; nothing else in your Skills section changes.</p>
+          {a.skill_adds.map((k) => {
+            const on = k.id in picked;
+            return (
+              <div className={`skill-add ${on ? "on" : "off"}`} key={k.id}>
+                <label className="check">
+                  <input type="checkbox" checked={on} onChange={() => toggleSkill(k)} />
+                  <b>{k.skill}</b>
+                </label>
+                <label className="cat">
+                  <span>on the line</span>
+                  <select value={on ? picked[k.id] : k.category} disabled={!on}
+                          onChange={(e) => setPicked((p) => ({ ...p, [k.id]: e.target.value }))}>
+                    {(a.skill_categories || [k.category]).map((c, i) => <option key={i} value={c}>{c || `Line ${i + 1}`}</option>)}
+                  </select>
+                </label>
+                <span className={`gain ${k.gain > 0 ? "pos" : ""}`}>{k.gain > 0 ? `+${k.gain}` : "±0"}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {allSkills.length > 0 && (
         <div className="card skills">
           <span className="card-title">Skills the job wants that your resume doesn't show</span>
-          <p>Tick only what you have really used. The rewrite then works them into the right project bullets.</p>
+          <p>Tick only what you have really used. Ticked skills are added to your Skills section, and worked into a
+            project bullet only where that project really used them.</p>
           <div className="chips">
             {allSkills.map((k) => {
               const on = skills.includes(k);
@@ -382,7 +422,7 @@ function Revisions({ a, picked, setPicked, skills, setSkills, onResuggest, busy 
               );
             })}
           </div>
-          <button className="btn ghost" onClick={onResuggest} disabled={busy}>Rewrite with these skills</button>
+          <button className="btn ghost" onClick={onResuggest} disabled={busy || !skills.length}>Add these skills</button>
         </div>
       )}
 
@@ -393,5 +433,20 @@ function Revisions({ a, picked, setPicked, skills, setSkills, onResuggest, busy 
         </div>
       )}
     </section>
+  );
+}
+
+function HumanizerNote({ h }) {
+  if (!h?.enabled) return null;
+  const parts = [];
+  if (h.phrases_fixed) parts.push(`${h.phrases_fixed} stock AI phrase${h.phrases_fixed > 1 ? "s" : ""} replaced with plain wording`);
+  if (h.rewritten) parts.push(`${h.rewritten} line${h.rewritten > 1 ? "s" : ""} reworded to match how you write`);
+  return (
+    <div className="humanizer">
+      <b>Humanizer</b>
+      <span>{parts.length ? parts.join("; ") + "." : "The rewrites already read naturally."} Every reworded line is fact-checked again.
+        {h.skipped && ` ${h.skipped}`}
+        {h.repeated_openers?.length > 0 && ` Several bullets start with "${h.repeated_openers.join('", "')}"; vary a few when you edit.`}</span>
+    </div>
   );
 }

@@ -68,6 +68,11 @@ async def draft_email_job(ctx, user: str, job_id: str, to: str, name: str, tone:
                                                                 _progress(ctx, job_id)))
 
 
+async def recommend_job(ctx, user: str, job_id: str, location: str = "", remote: bool = False):
+    return await _run(ctx, job_id, lambda: pipeline.recommend(ctx["router"], user, job_id, location, remote,
+                                                              _progress(ctx, job_id), ctx["redis"]))
+
+
 async def sweep_tmp(ctx):
     removed = storage.sweep()
     if removed:
@@ -75,7 +80,7 @@ async def sweep_tmp(ctx):
 
 
 class WorkerSettings:
-    functions = [analyze_job, suggest_job, apply_job, draft_email_job]
+    functions = [analyze_job, suggest_job, apply_job, draft_email_job, recommend_job]
     cron_jobs = [cron(sweep_tmp, minute=set(range(0, 60, 5)), run_at_startup=True)]
     on_startup = startup
     on_shutdown = shutdown
