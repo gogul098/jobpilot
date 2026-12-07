@@ -45,6 +45,12 @@ services:
         value: "0"
       - key: HUNTER_API_KEY        # HR / recruiter emails (free, hunter.io)
         sync: false
+      - key: TOMBA_API_KEY         # HR emails, second source (free, tomba.io; starts ta_)
+        sync: false
+      - key: TOMBA_API_SECRET      # (starts ts_)
+        sync: false
+      - key: WEBSITE_SCAN          # 1 = read the company's own site for hiring addresses (free)
+        value: "1"
       - key: GOOGLE_CLIENT_ID      # Gmail sending (see README "Email setup")
         sync: false
       - key: GOOGLE_CLIENT_SECRET

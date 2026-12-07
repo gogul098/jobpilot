@@ -149,7 +149,7 @@ function EmailComposer({ token, jobId, jd, tracker, busy, hasRevised }) {
 }
 
 function HrContacts({ hr, to, onPick }) {
-  const label = { posting: "In the posting", hunter: "Hunter.io", guess: "Guess", mock: "Demo" };
+  const label = { posting: "In the posting", website: "Company website", hunter: "Hunter.io", tomba: "Tomba.io", guess: "Guess", mock: "Demo" };
   return (
     <div className="contacts">
       {hr.contacts.length === 0 && <p className="note">No HR contact found{hr.domain ? ` for ${hr.domain}` : ""}. Try the LinkedIn recruiter search, or the company's careers page.</p>}
@@ -163,12 +163,14 @@ function HrContacts({ hr, to, onPick }) {
               {c.role && <span>{c.role}</span>}
               <small>{label[c.source] || c.source}{c.confidence ? `, ${c.confidence}% confidence` : ""}</small>
             </button>
+            {c.url && <a className="contact-src" href={c.url} target="_blank" rel="noreferrer">see where it's listed</a>}
           </li>
         ))}
       </ul>
       {hr.contacts.some((c) => c.source === "guess") && (
-        <p className="note">Guesses can bounce, and bounces hurt your Gmail reputation. To find real HR emails at {hr.domain},
-          add a free <code>HUNTER_API_KEY</code> (README: "HR contacts").</p>
+        <p className="note">Guesses can bounce, and bounces hurt your Gmail reputation.
+          {hr.paid_provider ? " Hunter/Tomba found no one here either; try the LinkedIn recruiter search."
+            : <> To find real HR emails at {hr.domain}, add a free <code>HUNTER_API_KEY</code> or <code>TOMBA_API_KEY</code> + <code>TOMBA_API_SECRET</code> (README: "HR contacts").</>}</p>
       )}
       {hr.errors?.length > 0 && <p className="note">{hr.errors.join("; ")}</p>}
     </div>

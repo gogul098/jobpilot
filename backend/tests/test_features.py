@@ -35,22 +35,27 @@ def test_domain_of(value, expected):
 
 def test_posting_contacts_and_guesses_without_hunter(monkeypatch):
     monkeypatch.setattr(settings, "hunter_key", "")
+    monkeypatch.setattr(settings, "tomba_key", "")
     monkeypatch.setattr(settings, "jobs_mock", False)
+    monkeypatch.setattr(settings, "website_scan", False)
     jd = JDProfile(title="ML Intern", company="Acme", apply_email="careers@acme.io",
                    contacts=[Contact(name="Priya", role="HR Manager", email="priya@acme.io"),
                              Contact(name="Bad", email="not-an-email")])
     res = asyncio.run(hr_contacts.find(jd))
     emails = [c["email"] for c in res["contacts"]]
     assert res["domain"] == "acme.io"
-    assert emails[:2] == ["careers@acme.io", "priya@acme.io"]
-    assert "hr@acme.io" in emails and "careers@acme.io" == emails[0]       # guess deduped against the posting
-    assert all(c["source"] == "guess" for c in res["contacts"] if c["email"] in ("hr@acme.io", "jobs@acme.io"))
+    assert emails == ["careers@acme.io", "priya@acme.io", ""]           # real addresses: no guesses added
     assert any(c["name"] == "Bad" and c["email"] == "" for c in res["contacts"])
+    # no real address anywhere -> labelled guesses
+    res = asyncio.run(hr_contacts.find(JDProfile(title="ML Intern", company="Acme", company_website="acme.io")))
+    assert [c["email"] for c in res["contacts"]] == ["careers@acme.io", "hr@acme.io", "jobs@acme.io"]
+    assert all(c["source"] == "guess" for c in res["contacts"])
 
 
 def test_hunter_hr_search_falls_back_to_recruiter_titles(monkeypatch):
     monkeypatch.setattr(settings, "hunter_key", "hk")
     monkeypatch.setattr(settings, "jobs_mock", False)
+    monkeypatch.setattr(settings, "website_scan", False)
     calls = []
 
     def handler(req: httpx.Request):
@@ -77,6 +82,7 @@ def test_hunter_hr_search_falls_back_to_recruiter_titles(monkeypatch):
 
 def test_hunter_by_company_name_and_bad_key(monkeypatch):
     monkeypatch.setattr(settings, "hunter_key", "hk")
+    monkeypatch.setattr(settings, "tomba_key", "")
     monkeypatch.setattr(settings, "jobs_mock", False)
 
     def handler(req: httpx.Request):

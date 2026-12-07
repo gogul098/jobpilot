@@ -53,6 +53,9 @@ class Settings:
 
     # ---- HR contacts ----
     hunter_key: str = os.getenv("HUNTER_API_KEY", "")         # hunter.io, free plan works
+    tomba_key: str = os.getenv("TOMBA_API_KEY", "")           # tomba.io, free plan works (key starts ta_)
+    tomba_secret: str = os.getenv("TOMBA_API_SECRET", "")     # (secret starts ts_)
+    website_scan: bool = os.getenv("WEBSITE_SCAN", "1") != "0"   # read the company's own site for addresses
 
     # ---- phase 2: email via the Gmail API ----
     google_client_id: str = os.getenv("GOOGLE_CLIENT_ID", "")
