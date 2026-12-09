@@ -5,3 +5,6 @@ __pycache__/
 *.aux
 *.log
 *.out
+
+# Redis snapshots written when redis-server runs in this folder
+*.rdb
