@@ -26,8 +26,9 @@ class Settings:
     # Ordered by preference. Each model has its own rate-limit budget on Groq.
     groq_models: list[str] = field(default_factory=lambda: _list(
         "GROQ_MODELS",
-        "llama-3.3-70b-versatile,openai/gpt-oss-120b,qwen/qwen3-32b,"
-        "meta-llama/llama-4-scout-17b-16e-instruct,llama-3.1-8b-instant"))
+        # llama-3.3-70b-versatile, llama-3.1-8b-instant, qwen3-32b and llama-4-scout were
+        # shut down by Groq in Jul/Aug 2026 (console.groq.com/docs/deprecations).
+        "openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b"))
     # Optional second provider used only when every Groq model is cooling down.
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
     gemini_models: list[str] = field(default_factory=lambda: _list("GEMINI_MODELS", "gemini-2.5-flash"))

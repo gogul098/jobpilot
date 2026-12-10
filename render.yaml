@@ -31,7 +31,7 @@ services:
       - key: GROQ_API_KEY
         sync: false              # you enter it in the dashboard
       - key: GROQ_MODELS
-        value: llama-3.3-70b-versatile,openai/gpt-oss-120b,qwen/qwen3-32b,meta-llama/llama-4-scout-17b-16e-instruct,llama-3.1-8b-instant
+        value: openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b
       - key: GEMINI_API_KEY
         sync: false
       # ---- phase 2 (all optional) ----
